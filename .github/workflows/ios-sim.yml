@@ -1,0 +1,78 @@
+name: ios-sim-probe
+
+on:
+  workflow_dispatch:
+
+jobs:
+  ios-sim:
+    name: Godot iOS export + simulator launch
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Godot 4.3 and iOS export templates
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL -o godot.zip https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_macos.universal.zip
+          unzip -q godot.zip
+          mv Godot.app /Applications/Godot.app
+          GODOT=/Applications/Godot.app/Contents/MacOS/Godot
+          "$GODOT" --version
+          curl -fsSL -o templates.tpz https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz
+          rm -rf tpz && mkdir tpz && unzip -q templates.tpz -d tpz
+          DEST="$HOME/Library/Application Support/Godot/export_templates/4.3.stable"
+          mkdir -p "$DEST"
+          cp tpz/templates/* "$DEST"/
+          ls -lh "$DEST/ios.zip"
+
+      - name: Import and export iOS Xcode project
+        run: |
+          set -euo pipefail
+          GODOT=/Applications/Godot.app/Contents/MacOS/Godot
+          "$GODOT" --headless --path . --import || true
+          "$GODOT" --headless --path . --export-release "iOS" build/ios 2>&1 | tail -30
+          find build/ios -maxdepth 2 | head -40
+          test -d build/ios/*.xcodeproj
+
+      - name: Build for iOS simulator
+        run: |
+          set -euo pipefail
+          PROJECT=$(ls -d build/ios/*.xcodeproj | head -1)
+          echo "PROJECT=$PROJECT"
+          xcodebuild -list -project "$PROJECT"
+          xcodebuild build \
+            -project "$PROJECT" \
+            -target "$(basename "$PROJECT" .xcodeproj)" \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination "generic/platform=iOS Simulator" \
+            -derivedDataPath "$RUNNER_TEMP/dd" \
+            CODE_SIGN_IDENTITY="-" CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM="" PROVISIONING_PROFILE_SPECIFIER="" \
+            2>&1 | tail -40
+          find "$RUNNER_TEMP/dd/Build/Products" -maxdepth 3 -name "*.app"
+
+      - name: Launch on iPhone simulator and capture
+        run: |
+          set -euo pipefail
+          APP=$(find "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator" -maxdepth 1 -name "*.app" | head -1)
+          test -n "$APP"
+          UDID=$(xcrun simctl list devices available | grep -E "iPhone 16 Pro \(" | head -1 | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
+          test -n "$UDID"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" "$APP"
+          xcrun simctl launch "$UDID" com.lixing.lowtide
+          sleep 10
+          mkdir -p artifacts
+          xcrun simctl io "$UDID" screenshot artifacts/iphone-sim.png
+          xcrun simctl spawn "$UDID" log show --last 2m --predicate 'processImagePath CONTAINS "lowtide"' 2>/dev/null | tail -20 || true
+
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-sim-probe
+          path: artifacts
+          if-no-files-found: warn

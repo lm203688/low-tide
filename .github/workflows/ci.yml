@@ -1,0 +1,42 @@
+name: godot-ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download Godot 4.3 (Linux)
+        run: |
+          wget -q https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip
+          unzip -q Godot_v4.3-stable_linux.x86_64.zip
+          chmod +x Godot_v4.3-stable_linux.x86_64
+
+      - name: Import assets
+        run: ./Godot_v4.3-stable_linux.x86_64 --headless --path . --import
+
+      - name: Unit tests
+        run: ./Godot_v4.3-stable_linux.x86_64 --headless --path . -s res://tests/test_state.gd
+
+      - name: End-to-end playthrough
+        run: ./Godot_v4.3-stable_linux.x86_64 --headless --fixed-fps 60 --path . -s res://tests/test_playthrough.gd -- --capture
+
+      - name: Capture screenshots
+        run: |
+          xvfb-run -a -s "-screen 0 720x1280x24" ./Godot_v4.3-stable_linux.x86_64 \
+            --path . --rendering-driver opengl3 --audio-driver Dummy \
+            -s res://scripts/capture_shots.gd -- --capture
+
+      - name: Upload screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: low-tide-shots
+          path: shots/*.png
+          if-no-files-found: error
