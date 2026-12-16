@@ -1,12 +1,12 @@
 # Hidden Ones: Low Tide
 
-Pixel-art narrative exploration slice in **Godot 4.3** for iPhone/iPad. Walk a drowned seaside town at low tide, collect nine glowing memory pages, and assemble three recovered memories at the harbor bench to unlock the night's truth.
+Pixel-art narrative exploration slice in **Godot 4.8** for iPhone/iPad. Walk a drowned seaside town at low tide, collect nine glowing memory pages, and assemble three recovered memories at the harbor bench to unlock the night's truth.
 
 See [`GDD.md`](GDD.md) for the one-page design and roadmap.
 
 ## Run
 
-1. Install Godot 4.3+ (standard build).
+1. Install Godot 4.8+ (standard build).
 2. Open `project.godot`, or from this folder: `godot --path .`
 3. Controls: **tap/click** the street to walk, **tap a glowing page** to walk to it, or use **WASD / arrow keys**. Tap the **Memory Bench** (in-world or bottom button) to assemble. `SETTINGS` toggles sound and reduce-motion and resets progress.
 
@@ -15,7 +15,7 @@ The slice includes a gentle intro toast, not a popup tutorial. Progress autosave
 ## Project layout
 
 ```
-project.godot            Godot 4.3 config (GL Compatibility, 360x640 base, portrait, nearest filter)
+project.godot            Godot 4.8 config (GL Compatibility, 360x640 base, portrait, nearest filter)
 scenes/Main.tscn         single root Node2D with scripts/main.gd
 scripts/world_data.gd    fragments, memories, truth, walk area, obstacles, bench rect
 scripts/game_state.gd    pure rules + save/load/settings (no engine nodes)
@@ -53,6 +53,7 @@ python3 tools/gen_assets.py
 ## Status
 
 - **Done (M0):** one waterfront district, 9 pages, 3 memories, final truth, autosave, settings, procedural art/audio, passing unit + integration tests, verified screenshots.
-- **Not yet:** iPhone/iPad simulator/device run, iPad re-layout, Godot iOS export/signing, Xcode archive, App Store Connect record and submission. Those are M1–M3 in `GDD.md`.
+- **iOS build proven (2026-12-17):** upgraded to Godot 4.8 because iOS 27 terminates apps that do not adopt the UIScene lifecycle (Godot 4.3 crashed with `UIApplicationEvaluateRuntimeIssueForNoSceneLifecycleAdoption`). CI workflows live in `lm203688/followdeck-ios`: `lowtide-ios-archive.yml` exports the Xcode project, archives with the App Store profile, and produces a signed arm64 IPA for `com.lixing.lowtide` 1.0 (1), min iOS 16.0, with `UIApplicationSceneManifest` in Info.plist. The official 4.8 templates ship broken simulator slices (arm64 sim objects are x86_64, AccessKit only arm64 sim), so the simulator lane is not usable; the signed IPA lane is the working path.
+- **Not yet:** real-device / TestFlight run, iPad re-layout, App Store Connect app record, upload and submission. Those are M1–M3 in `GDD.md`.
 
 All UI and narrative text is English only. No ads, IAP, accounts, analytics, or third-party art/audio.
