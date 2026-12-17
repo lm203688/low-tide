@@ -68,7 +68,7 @@ Completes Chapter 1 at 27 pages / 9 memories.
 - **9 memory pages:** visible — Votive Candle, Torn Hymn Book, Chapel Register, Undercroft Key, Empty Ring Box, Tide Chart; **lantern-hidden** (inside the dark windows, `hidden: true`) — Name in the Glass, Waterline Etching, Glass Boat.
 - **3 memories:** VII. *The Chapel Vigil* · VIII. *The Water Below* · IX. *The Door Below*; chapter truth *The Invitation* (long body auto-shrinks to fit the truth panel).
 - **Lantern mechanic:** districts with `lantern_radius > 0` show an additive glow around the player (gentle flicker; static under Reduce Motion). Hidden fragments are invisible, untappable and uncollectable outside the 64 px lantern radius and reveal instantly within it.
-- **Status:** implemented and covered by unit + playthrough tests and captures 08–10; accessibility pass and 1.1 packaging remain.
+- **Status:** implemented and covered by unit + playthrough tests and captures 08–10; 1.1 store frames (6 iPhone + 6 iPad) composed into `store/shots/` from the new layout captures; accessibility pass, 1.1 binary upload and ASC screenshot swap remain (waiting on 1.0 review).
 
 ## Risks & mitigations
 - **Art content volume** → procedural generator + strict palette; every new prop is a function in `gen_assets.py`.

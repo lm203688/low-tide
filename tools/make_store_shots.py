@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Compose App Store screenshots for Hidden Ones: Low Tide.
+"""Compose App Store screenshots for Hidden Ones: Low Tide (1.1 chapter set).
 
-Takes the 1320x2346 Godot captures (rendered at 1320 width, 9:16) and frames them
-on 1320x2868 (iPhone 6.9") and 2064x2752 (iPad 13") canvases with captions.
-Usage: python3 tools/make_store_shots.py <capture_dir> <out_dir>
+Takes the full-screen Godot captures produced at tall-iPhone (1320x2868) and
+iPad-13" (2064x2752) resolutions and frames them on store canvases with captions.
+All six shots come from the M2 two-layout capture lane.
+Usage: python3 tools/make_store_shots.py <capture_tall_dir> <capture_ipad_dir> <out_dir>
+       python3 tools/make_store_shots.py <capture_dir> <out_dir>   # legacy single dir
 """
 import os
 import sys
@@ -23,8 +25,10 @@ SANS_BOLD = "/usr/share/fonts/truetype/lato/Lato-Bold.ttf"
 SHOTS = [
     ("01-street.png", "The tide went out.\nSomething stayed."),
     ("02-bench.png", "Nine pages.\nThree lost memories."),
+    ("05-school-hill.png", "Climb School Hill.\nCount the ninth name."),
+    ("09-chapel-lantern.png", "Light the dark glass.\nFind what hides inside."),
     ("03-memory.png", "The last ferry\nnever left."),
-    ("04-truth.png", "Learn why Marrow Bay\nwent under."),
+    ("10-chapel-truth.png", "Every name returns.\nRead the final invitation."),
 ]
 
 SMALL_CAPS = "H A D D E N   O N E S   :   L O W   T I D E"
@@ -118,20 +122,25 @@ def compose(shot_path, caption, canvas_size, layout):
 
 
 def main():
-    src = sys.argv[1] if len(sys.argv) > 1 else "shots_1320"
-    out = sys.argv[2] if len(sys.argv) > 2 else "store/shots"
+    if len(sys.argv) >= 4:
+        src, src_ipad, out = sys.argv[1], sys.argv[2], sys.argv[3]
+    else:
+        src = sys.argv[1] if len(sys.argv) > 1 else "shots_1320"
+        src_ipad = src
+        out = sys.argv[2] if len(sys.argv) > 2 else "store/shots"
     os.makedirs(out, exist_ok=True)
 
-    iphone_layout = dict(title=36, title_y=58, rule=90, head=84, head_y=128, head_gap=20,
-                         shot_y=352, shot_h=2346, shot_max_w=1320, radius=44, foot=38, foot_y=2740)
-    ipad_layout = dict(title=48, title_y=64, rule=130, head=116, head_y=150, head_gap=26,
-                       shot_y=420, shot_h=2160, shot_max_w=1320, radius=54, foot=48, foot_y=2640)
+    # Captures are now full-screen 19.5:9 (phone) and iPad rail frames, so the
+    # device frame is fitted below the caption at its native aspect ratio.
+    iphone_layout = dict(title=34, title_y=48, rule=80, head=76, head_y=108, head_gap=18,
+                         shot_y=330, shot_h=2350, shot_max_w=1220, radius=40, foot=34, foot_y=2746)
+    ipad_layout = dict(title=44, title_y=56, rule=110, head=102, head_y=128, head_gap=24,
+                       shot_y=400, shot_h=2160, shot_max_w=1760, radius=50, foot=42, foot_y=2646)
 
     for i, (name, caption) in enumerate(SHOTS, 1):
-        src_path = os.path.join(src, name)
-        ip = compose(src_path, caption, (1320, 2868), iphone_layout)
+        ip = compose(os.path.join(src, name), caption, (1320, 2868), iphone_layout)
         ip.save(os.path.join(out, "iphone-%02d.png" % i), optimize=True)
-        pd = compose(src_path, caption, (2064, 2752), ipad_layout)
+        pd = compose(os.path.join(src_ipad, name), caption, (2064, 2752), ipad_layout)
         pd.save(os.path.join(out, "ipad-%02d.png" % i), optimize=True)
         print("wrote", i, name, ip.size, pd.size)
 
