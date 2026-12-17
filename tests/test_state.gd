@@ -26,9 +26,9 @@ func _cleanup() -> void:
 			d.remove("low_tide_test_save.json")
 
 
-func _feet_blocked(pos: Vector2) -> bool:
+func _feet_blocked(pos: Vector2, district_id: String = "waterfront") -> bool:
 	var feet := Rect2(pos.x - 6.0, pos.y - 6.0, 12.0, 8.0)
-	for obs in Layout.OBSTACLES:
+	for obs in Layout.district_by_id(district_id)["obstacles"]:
 		if feet.intersects(obs):
 			return true
 	return false
@@ -40,6 +40,8 @@ func _initialize() -> void:
 	_test_adaptive_layout()
 	_test_progression()
 	_test_save_load()
+	_test_district_gate_and_hill()
+	_test_v1_save_migration()
 	_test_forged_and_corrupt_saves()
 	_test_reset()
 	_cleanup()
@@ -110,22 +112,38 @@ func _test_adaptive_layout() -> void:
 
 
 func _test_data_integrity() -> void:
-	check(Layout.FRAGMENTS.size() == 9, "there are nine memory pages")
-	check(Layout.MEMORIES.size() == 3, "there are three memories")
+	check(Layout.DISTRICTS.size() == 2, "two districts defined")
+	check(Layout.DISTRICT_ORDER == ["waterfront", "school_hill"], "district order is waterfront -> school_hill")
+	check(Layout.FRAGMENTS.size() == 18, "there are eighteen memory pages in chapter 1")
+	check(Layout.MEMORIES.size() == 6, "there are six memories in chapter 1")
+	check(Layout.fragments_for("waterfront").size() == 9, "waterfront has nine pages")
+	check(Layout.fragments_for("school_hill").size() == 9, "school hill has nine pages")
+	check(Layout.memories_for("waterfront").size() == 3, "waterfront has three memories")
+	check(Layout.memories_for("school_hill").size() == 3, "school hill has three memories")
 	var seen := {}
+	var seen_by_district := {}
 	for f in Layout.FRAGMENTS:
 		var id: String = f["id"]
+		var did: String = str(f.get("district", "waterfront"))
 		check(not seen.has(id), "fragment id unique: " + id)
 		seen[id] = true
+		seen_by_district[did] = int(seen_by_district.get(did, 0)) + 1
 		check(str(f["title"]) != "", "fragment has title: " + id)
 		check(str(f["clue"]) != "", "fragment has clue: " + id)
 		check(str(f["area"]) != "", "fragment has area: " + id)
+		check(Layout.DISTRICTS.has(did), "fragment belongs to a real district: " + id)
 		var pos: Vector2 = f["pos"]
-		check(Layout.WALK_RECT.has_point(pos), "fragment inside walk rect: " + id)
-		check(not _feet_blocked(pos), "fragment not blocked by building: " + id)
+		var wr: Rect2 = Layout.district_by_id(did)["walk_rect"]
+		check(wr.has_point(pos), "fragment inside its district walk rect: " + id)
+		check(not _feet_blocked(pos, did), "fragment not blocked by building: " + id)
+		var bench: Rect2 = Layout.district_by_id(did)["bench_rect"]
+		check(not bench.has_point(pos), "fragment not inside bench hit area: " + id)
+	check(seen_by_district.get("waterfront", 0) == 9, "nine waterfront fragments")
+	check(seen_by_district.get("school_hill", 0) == 9, "nine school hill fragments")
 	var used := {}
 	for m in Layout.MEMORIES:
 		var mid: String = m["id"]
+		var md: String = str(m.get("district", "waterfront"))
 		check(str(m["title"]) != "", "memory title: " + mid)
 		check(str(m["text"]).length() > 120, "memory text substantial: " + mid)
 		check(m["fragments"].size() == 3, "memory uses three pages: " + mid)
@@ -133,12 +151,39 @@ func _test_data_integrity() -> void:
 			check(seen.has(fid), "memory references real fragment %s -> %s" % [mid, fid])
 			check(not used.has(fid), "fragment used by exactly one memory: " + fid)
 			used[fid] = true
+			check(str(Layout.FRAGMENTS[0].get("district", "waterfront")) != "", "fragment has defaultable district")
+			for f2 in Layout.FRAGMENTS:
+				if f2["id"] == fid:
+					check(str(f2.get("district", "waterfront")) == md, "memory and page share district: %s -> %s" % [mid, fid])
 	check(used.size() == Layout.FRAGMENTS.size(), "every fragment belongs to a memory")
-	check(str(Layout.TRUTH["title"]) != "", "truth has title")
-	check(str(Layout.TRUTH["body"]).length() > 250, "truth body substantial")
-	check(Layout.WALK_RECT.has_point(Layout.PLAYER_START), "player starts inside walk rect")
-	check(not _feet_blocked(Layout.PLAYER_START), "player start not blocked")
-	check(not _feet_blocked(Vector2(180, 540)), "bench front is reachable")
+	for did in Layout.DISTRICT_ORDER:
+		var d: Dictionary = Layout.district_by_id(did)
+		check(str(d["name"]) != "", "district has display name: " + did)
+		check(str(d["background"]) != "", "district has background: " + did)
+		check(ResourceLoader.exists(str(d["background"])), "district background exists: " + did)
+		var wr2: Rect2 = d["walk_rect"]
+		var start_pos: Vector2 = d["player_start"]
+		check(wr2.has_point(start_pos), "player starts inside walk rect: " + did)
+		check(not _feet_blocked(start_pos, did), "player start not blocked: " + did)
+		check(wr2.has_point(Vector2(180, wr2.end.y - 40)), "bench front is reachable: " + did)
+		check(not _feet_blocked(Vector2(180, wr2.end.y - 40), did), "bench front not blocked: " + did)
+		var b: Rect2 = d["bench_rect"]
+		check(Rect2(0, 0, 360, 640).encloses(b), "bench rect inside scene: " + did)
+		var gate: Dictionary = Layout.gate_for(did)
+		check(not gate.is_empty(), "district has a gate: " + did)
+		var gr: Rect2 = gate["rect"]
+		check(Rect2(0, 0, 360, 640).intersects(gr), "gate rect inside scene: " + did)
+		check(Layout.DISTRICTS.has(str(gate["target"])), "gate target exists: " + did)
+		check(str(gate["target"]) != did, "gate does not self-loop: " + did)
+		check(str(gate.get("label", "")) != "", "gate has a world label: " + did)
+		var truth: Dictionary = Layout.truth_for(did)
+		check(str(truth["title"]) != "", "truth has title: " + did)
+		check(str(truth["body"]).length() > 250, "truth body substantial: " + did)
+	check(not Layout.truth_for("waterfront")["title"] == Layout.truth_for("school_hill")["title"], "each district has its own truth")
+	check(str(Layout.gate_for("waterfront")["requires"]) == "school_bell", "school hill opens after assembling the school bell")
+	check(str(Layout.gate_for("waterfront")["target"]) == "school_hill", "waterfront gate leads to school hill")
+	check(str(Layout.gate_for("school_hill")["target"]) == "waterfront", "hill steps return to waterfront")
+	check(str(Layout.gate_for("school_hill")["requires"]) == "", "return gate is always open")
 
 
 func _test_progression() -> void:
@@ -170,10 +215,52 @@ func _test_progression() -> void:
 	check(s.all_memories_assembled() == false, "two of three not complete")
 	check(s.assemble("chapel_lamp") == true, "assemble chapel_lamp")
 	check(s.assembled_count() == 3, "three memories assembled")
-	check(s.all_memories_assembled() == true, "all memories assembled")
+	check(s.all_memories_assembled() == true, "all waterfront memories assembled")
+	check(s.total_fragments() == 18, "chapter total is eighteen pages")
+	check(s.total_memories() == 6, "chapter total is six memories")
+	check(s.district_collect_count("waterfront") == 9, "waterfront pages 9")
+	check(s.district_assembled_count("waterfront") == 3, "waterfront memories 3")
+	check(s.district_collect_count("school_hill") == 0, "hill pages untouched")
+	check(s.gate_unlocked("school_hill") == true, "school_bell unlocks school hill")
 	s.set_setting("unknown", true)
 	check(not s.settings.has("unknown"), "unknown setting ignored")
 	check(s.settings.has("sound") and s.settings["sound"] == true, "default sound on")
+
+
+func _test_district_gate_and_hill() -> void:
+	var s = StateScript.new()
+	s.save_path = TEST_SAVE
+	check(s.district == "waterfront", "new game starts on the waterfront")
+	check(s.gate_unlocked("school_hill") == false, "school hill locked before school bell")
+	check(s.enter_district("school_hill") == false, "cannot enter locked school hill")
+	check(s.district == "waterfront", "district unchanged after locked attempt")
+	check(s.enter_district("nowhere") == false, "unknown district rejected")
+	for id in ["bell_rope", "chalk_hand", "bell_note"]:
+		s.collect(id)
+	check(s.assemble("school_bell") == true, "assemble school_bell")
+	check(s.gate_unlocked("school_hill") == true, "school bell unlocks the hill gate")
+	check(s.enter_district("school_hill") == true, "enter school hill")
+	check(s.district == "school_hill", "district is school_hill")
+	check(s.all_memories_assembled() == false, "hill memories not assembled yet")
+	check(s.district_total_fragments("school_hill") == 9, "hill has nine pages")
+	check(s.district_total_memories("school_hill") == 3, "hill has three memories")
+	for f in Layout.fragments_for("school_hill"):
+		check(s.collect(f["id"]) == true, "collect hill page " + str(f["id"]))
+	check(s.district_collect_count("school_hill") == 9, "all nine hill pages collected")
+	check(s.collect_count() == 12, "global collected count spans districts")
+	for m in Layout.memories_for("school_hill"):
+		check(s.assemble(m["id"]) == true, "assemble hill memory " + str(m["id"]))
+	check(s.all_memories_assembled() == true, "all hill memories assembled")
+	check(s.district_all_assembled("waterfront") == false, "hill completion does not mark waterfront complete")
+	check(s.is_truth_seen() == false, "hill truth not seen yet")
+	s.mark_truth_seen()
+	check(s.is_truth_seen("school_hill") == true, "hill truth marked")
+	check(s.truth_seen == false, "waterfront truth flag untouched by hill truth")
+	check(s.enter_district("waterfront") == true, "return to waterfront")
+	check(s.district == "waterfront", "back on waterfront")
+	check(s.is_truth_seen() == false, "waterfront truth separate from hill truth")
+	check(s.enter_district("school_hill") == true, "re-enter hill")
+	_cleanup()
 
 
 func _test_save_load() -> void:
@@ -183,20 +270,78 @@ func _test_save_load() -> void:
 	s.collect("tide_log")
 	s.collect("ferry_note")
 	s.assemble("last_ferry")
+	for id in ["bell_rope", "chalk_hand", "bell_note"]:
+		s.collect(id)
+	s.assemble("school_bell")
 	s.truth_seen = true
+	check(s.enter_district("school_hill") == true, "test enters hill before saving")
+	s.collect("attendance_ledger")
+	s.hill_truth_seen = true
 	s.set_setting("sound", false)
 	s.set_setting("reduce_motion", true)
 	check(s.save() == true, "save writes file")
 	var s2 = StateScript.new()
 	s2.save_path = TEST_SAVE
 	check(s2.load_save() == true, "load reads file")
-	check(s2.collect_count() == 3, "loaded collected count")
+	check(s2.collect_count() == 7, "loaded collected count")
 	check(s2.is_collected("ticket") == true, "loaded ticket")
-	check(s2.assembled_count() == 1, "loaded assembled count")
+	check(s2.is_collected("attendance_ledger") == true, "loaded hill page")
+	check(s2.assembled_count() == 2, "loaded assembled count")
 	check(s2.is_assembled("last_ferry") == true, "loaded assembled memory")
+	check(s2.is_assembled("school_bell") == true, "loaded school_bell")
 	check(s2.truth_seen == true, "loaded truth flag")
+	check(s2.hill_truth_seen == true, "loaded hill truth flag")
+	check(s2.district == "school_hill", "loaded current district")
 	check(s2.settings["sound"] == false, "loaded sound setting")
 	check(s2.settings["reduce_motion"] == true, "loaded motion setting")
+	_cleanup()
+
+
+func _test_v1_save_migration() -> void:
+	# A save written by the 1.0 slice has no "district"/"hill_truth_seen" keys.
+	var f := FileAccess.open(TEST_SAVE, FileAccess.WRITE)
+	f.store_string(JSON.stringify({
+		"version": 1,
+		"collected": ["ticket", "tide_log", "ferry_note", "bell_rope", "chalk_hand", "bell_note"],
+		"assembled": ["last_ferry", "school_bell"],
+		"truth_seen": false,
+		"settings": {"sound": true, "reduce_motion": true},
+	}))
+	f.close()
+	var s = StateScript.new()
+	s.save_path = TEST_SAVE
+	check(s.load_save() == true, "v1 save loads")
+	check(s.district == "waterfront", "v1 save opens on the waterfront")
+	check(s.collect_count() == 6, "v1 save keeps pages")
+	check(s.assembled_count() == 2, "v1 save keeps memories")
+	check(s.is_assembled("school_bell") == true, "v1 save school_bell kept")
+	check(s.hill_truth_seen == false, "v1 save defaults hill truth unseen")
+	check(s.gate_unlocked("school_hill") == true, "v1 save with school bell can enter hill")
+	check(s.settings["reduce_motion"] == true, "v1 save settings kept")
+	var reparse: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(TEST_SAVE))
+	check(int(reparse.get("version", 0)) == 1, "fixture is still v1 on disk")
+	s.save()
+	reparse = JSON.parse_string(FileAccess.get_file_as_string(TEST_SAVE))
+	check(int(reparse.get("version", 0)) == 2, "re-saved as v2")
+	check(str(reparse.get("district", "")) == "waterfront", "v2 stores district")
+
+	# A hand-edited save cannot start in school hill without the school bell memory.
+	var f2 := FileAccess.open(TEST_SAVE, FileAccess.WRITE)
+	f2.store_string(JSON.stringify({
+		"version": 2,
+		"district": "school_hill",
+		"collected": [],
+		"assembled": [],
+		"truth_seen": false,
+		"hill_truth_seen": true,
+		"settings": {"sound": true, "reduce_motion": false},
+	}))
+	f2.close()
+	var s2 = StateScript.new()
+	s2.save_path = TEST_SAVE
+	check(s2.load_save() == true, "tampered district save loads")
+	check(s2.district == "waterfront", "locked district falls back to waterfront")
+	check(s2.hill_truth_seen == true, "saved hill truth flag still read")
 	_cleanup()
 
 
@@ -233,10 +378,17 @@ func _test_reset() -> void:
 	s.save_path = TEST_SAVE
 	s.collect("ticket")
 	s.set_setting("sound", false)
+	for id in ["bell_rope", "chalk_hand", "bell_note"]:
+		s.collect(id)
+	s.assemble("school_bell")
+	s.enter_district("school_hill")
+	s.hill_truth_seen = true
 	s.reset()
 	check(s.collect_count() == 0, "reset clears collected")
 	check(s.assembled_count() == 0, "reset clears assembled")
 	check(s.truth_seen == false, "reset clears truth flag")
+	check(s.hill_truth_seen == false, "reset clears hill truth flag")
+	check(s.district == "waterfront", "reset returns to waterfront")
 	check(s.settings["sound"] == true, "reset restores sound")
 	check(s.settings["reduce_motion"] == false, "reset restores motion")
 	_cleanup()

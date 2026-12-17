@@ -313,6 +313,209 @@ def make_background():
     img.save(os.path.join(ASSETS, "background.png"))
 
 
+def make_school_hill_background():
+    """District 2: School Hill - night schoolhouse, bell tower, hill steps and yard."""
+    rng = random.Random(2032)
+    img = Image.new("RGBA", (W, H), P["ink"] + (255,))
+    d = ImageDraw.Draw(img)
+
+    # night sky (0..170)
+    for y in range(0, 172):
+        t = y / 170.0
+        c = lerp(P["night0"], P["night2"], t * t)
+        d.line([0, y, W, y], fill=c + (255,))
+    for _ in range(70):
+        x, y = rng.randint(0, W - 1), rng.randint(0, 150)
+        b = rng.choice([P["teal"], P["moon"], P["amber"]])
+        d.point((x, y), fill=b + (rng.choice([110, 170, 230]),))
+    d.ellipse([274, 30, 306, 62], fill=(27, 58, 70, 255))
+    d.ellipse([278, 34, 302, 58], fill=P["moon"] + (255,))
+    d.ellipse([282, 38, 288, 44], fill=(190, 214, 208, 255))
+    d.ellipse([292, 47, 297, 52], fill=(190, 214, 208, 255))
+    img = add_glow(img, 290, 46, 46, P["moon"], 0.26)
+    d = ImageDraw.Draw(img)
+
+    # distant hills
+    d.polygon([(0, 170), (70, 138), (150, 156), (232, 130), (360, 166), (360, 196), (0, 196)],
+              fill=(10, 28, 40, 255))
+    d.line([0, 170, 70, 138, 150, 156, 232, 130, 360, 166], fill=(22, 52, 64, 255))
+    for (rx, ry) in [(36, 152), (318, 150)]:
+        d.rectangle([rx, ry, rx + 22, ry + 10], fill=(8, 22, 32, 255))
+        d.polygon([(rx - 2, ry), (rx + 11, ry - 8), (rx + 24, ry)], fill=(8, 22, 32, 255))
+        d.point((rx + 8, ry + 4), fill=P["amber"] + (160,))
+
+    # ---------- School yard ground first (y 236..640) ----------
+    d.rectangle([0, 236, W, H], fill=P["stone0"] + (255,))
+    y = 236
+    row = 0
+    while y < H:
+        bh = 11 if row % 3 else 13
+        x = -rng.randint(0, 14)
+        while x < W:
+            bw = rng.randint(16, 24)
+            shade = rng.choice([P["stone1"], P["stone2"], P["stone2"], P["stone3"]])
+            inset = rng.choice([0, 1, 1, 2])
+            d.rectangle([x + 1 + inset, y + 1 + inset, x + bw - 2, y + bh - 2],
+                        fill=shade + (255,))
+            if rng.random() < 0.22:
+                d.line([x + 3, y + 2, x + bw - 4, y + 2],
+                       fill=lerp(shade, P["stone4"], 0.55) + (255,))
+            x += bw
+        y += bh
+        row += 1
+    # central worn path from the school steps down to the lower gate
+    for py in range(240, 596, 5):
+        if rng.random() < 0.5:
+            d.line([154 + rng.randint(-5, 5), py, 206 + rng.randint(-5, 5), py],
+                   fill=lerp(P["stone2"], P["stone3"], 0.4) + (150,))
+    # puddles in the yard
+    for (px, py, pw, ph) in [(58, 448, 64, 15), (236, 462, 62, 13), (152, 348, 54, 11)]:
+        d.ellipse([px, py, px + pw, py + ph], fill=P["sea0"] + (255,))
+        d.ellipse([px + 5, py + 3, px + pw - 6, py + ph - 3], fill=P["sea1"] + (255,))
+        d.line([px + 11, py + 5, px + 25, py + 5], fill=P["sea3"] + (180,))
+        d.line([px + 36, py + ph - 4, px + 50, py + ph - 4], fill=P["teal"] + (130,))
+
+    # ---------- Schoolhouse facade across the top (y 142..238) ----------
+    d.rectangle([34, 168, 326, 238], fill=P["stone2"] + (255,))
+    for y2 in range(174, 238, 8):
+        d.line([34, y2, 326, y2], fill=P["stone1"] + (220,))
+    for x2 in range(34, 327, 22):
+        d.line([x2, 174, x2, 238], fill=P["stone1"] + (150,))
+    d.polygon([(24, 170), (56, 142), (304, 142), (336, 170), (326, 170), (34, 170)],
+              fill=P["night1"] + (255,))
+    for x2 in range(44, 316, 12):
+        d.line([x2, 148, x2 + 9, 168], fill=P["stone1"] + (255,))
+    d.ellipse([168, 146, 192, 170], fill=P["ink"] + (255,))
+    d.ellipse([171, 149, 189, 167], fill=P["amber"] + (255,))
+    d.line([180, 151, 180, 158], fill=P["ink"] + (255,))
+    d.line([180, 158, 186, 161], fill=P["ink"] + (255,))
+    for wx in (60, 120, 220, 282):
+        d.rectangle([wx - 2, 186, wx + 28, 224], fill=P["ink"] + (255,))
+        d.rectangle([wx, 188, wx + 26, 222], fill=P["amber2"] + (255,))
+        d.rectangle([wx + 2, 190, wx + 24, 220], fill=P["amber"] + (255,))
+        d.line([wx + 13, 188, wx + 13, 222], fill=P["ink"] + (255,))
+        d.line([wx, 204, wx + 26, 204], fill=P["ink"] + (255,))
+        d.line([wx + 2, 214, wx + 24, 214], fill=P["amber2"] + (255,))
+    d.rectangle([154, 194, 206, 238], fill=P["ink"] + (255,))
+    d.pieslice([154, 182, 206, 222], 180, 360, fill=P["ink"] + (255,))
+    d.pieslice([157, 185, 203, 221], 180, 360, fill=P["wood1"] + (255,))
+    d.rectangle([157, 202, 203, 238], fill=P["wood1"] + (255,))
+    d.line([180, 188, 180, 238], fill=P["wood0"] + (255,))
+    for i, sy in enumerate(range(238, 254, 4)):
+        d.rectangle([146 - i * 4, sy, 214 + i * 4, sy + 3], fill=(34, 64, 76, 255))
+    img = add_glow(img, 180, 162, 30, P["amber"], 0.34)
+    img = add_glow(img, 74, 205, 40, P["amber"], 0.38)
+    img = add_glow(img, 134, 205, 40, P["amber"], 0.38)
+    img = add_glow(img, 234, 205, 40, P["amber"], 0.38)
+    img = add_glow(img, 296, 205, 40, P["amber"], 0.38)
+    d = ImageDraw.Draw(img)
+
+    # ---------- Bell tower (right, obstacle x 236..340 y 236..328) ----------
+    d.rectangle([262, 96, 316, 142], fill=P["stone1"] + (255,))
+    d.polygon([(258, 98), (289, 62), (320, 98)], fill=P["night1"] + (255,))
+    d.line([289, 54, 289, 68], fill=P["stone3"] + (255,))
+    d.line([283, 60, 295, 60], fill=P["stone3"] + (255,))
+    d.rectangle([270, 108, 308, 132], fill=P["ink"] + (255,))
+    d.polygon([(289, 111), (297, 128), (281, 128)], fill=P["amber"] + (255,))
+    d.point((289, 131), fill=P["amber2"] + (255,))
+    d.line([289, 128, 289, 138], fill=P["amber3"] + (255,))
+    d.rectangle([244, 236, 340, 328], fill=P["stone2"] + (255,))
+    for y2 in range(242, 328, 9):
+        d.line([244, y2, 340, y2], fill=P["stone1"] + (220,))
+    for x2 in range(244, 341, 20):
+        d.line([x2, 242, x2, 328], fill=P["stone1"] + (160,))
+    d.rectangle([248, 238, 336, 245], fill=P["stone3"] + (255,))
+    d.rectangle([292, 270, 320, 300], fill=P["ink"] + (255,))
+    d.rectangle([295, 273, 317, 297], fill=P["sea2"] + (255,))
+    d.line([306, 273, 306, 297], fill=P["ink"] + (255,))
+    d.line([295, 285, 317, 285], fill=P["ink"] + (255,))
+    d.rectangle([258, 282, 276, 328], fill=P["ink"] + (255,))
+    d.rectangle([260, 284, 274, 328], fill=P["wood1"] + (255,))
+    d.line([267, 300, 267, 322], fill=P["paper2"] + (255,))
+    d.line([250, 328, 340, 328], fill=P["stone0"] + (255,))
+    img = add_glow(img, 289, 120, 24, P["amber"], 0.36)
+    img = add_glow(img, 306, 285, 24, P["sea3"], 0.30)
+    d = ImageDraw.Draw(img)
+
+    # ---------- Left annex (obstacle x 24..128 y 236..320) ----------
+    d.rectangle([24, 236, 128, 320], fill=(20, 38, 48, 255))
+    d.rectangle([24, 236, 128, 242], fill=P["stone3"] + (255,))
+    for y2 in range(246, 320, 7):
+        d.line([24, y2, 128, y2], fill=P["wood0"] + (140,))
+    for x2 in range(32, 129, 16):
+        d.line([x2, 242, x2, 320], fill=P["wood0"] + (140,))
+    d.rectangle([46, 250, 78, 278], fill=P["ink"] + (255,))
+    d.rectangle([49, 253, 75, 275], fill=P["amber2"] + (220,))
+    d.line([62, 253, 62, 275], fill=P["ink"] + (255,))
+    d.line([49, 264, 75, 264], fill=P["ink"] + (255,))
+    d.rectangle([90, 250, 122, 286], fill=P["stone0"] + (255,))
+    d.rectangle([92, 252, 120, 284], fill=(38, 54, 52, 255))
+    for i in range(3):
+        d.rectangle([96 + i * 8, 256 + (i % 2) * 3, 101 + i * 8, 280], fill=P["paper2"] + (200,))
+    d.line([24, 320, 128, 320], fill=P["stone0"] + (255,))
+    img = add_glow(img, 62, 264, 26, P["amber"], 0.35)
+    d = ImageDraw.Draw(img)
+
+    # ---------- Side gate back down the hill (left yard, x 24..68 y 500..560) ----------
+    d.rectangle([28, 506, 64, 558], fill=(6, 16, 24, 220))
+    d.rectangle([24, 500, 31, 560], fill=P["wood1"] + (255,))
+    d.rectangle([61, 500, 68, 560], fill=P["wood1"] + (255,))
+    d.line([25, 500, 30, 500], fill=P["wood3"] + (255,))
+    d.line([62, 500, 67, 500], fill=P["wood3"] + (255,))
+    for gy in range(508, 556, 8):
+        d.rectangle([31, gy, 61, gy + 4], fill=P["wood2"] + (255,))
+        d.line([31, gy, 61, gy], fill=P["wood3"] + (255,))
+    d.line([46, 504, 46, 558], fill=P["wood0"] + (255,))
+    d.rectangle([40, 526, 44, 532], fill=P["amber"] + (255,))
+    for sy in range(560, 574, 4):
+        d.rectangle([30, sy, 62, sy + 2], fill=(30, 56, 68, 255))
+    img = add_glow(img, 42, 529, 22, P["amber"], 0.5)
+    d = ImageDraw.Draw(img)
+
+    # ---------- Memory bench (bottom-center) ----------
+    d.ellipse([146, 550, 222, 568], fill=(5, 12, 18, 190))
+    d.rectangle([154, 538, 160, 560], fill=P["wood1"] + (255,))
+    d.rectangle([208, 538, 214, 560], fill=P["wood1"] + (255,))
+    d.rectangle([150, 518, 218, 525], fill=P["wood2"] + (255,))
+    d.line([150, 518, 218, 518], fill=P["wood3"] + (255,))
+    d.rectangle([150, 528, 218, 535], fill=P["wood2"] + (255,))
+    d.line([150, 528, 218, 528], fill=P["wood3"] + (255,))
+    d.rectangle([146, 538, 222, 547], fill=P["wood2"] + (255,))
+    d.line([146, 538, 222, 538], fill=P["wood3"] + (255,))
+    d.line([150, 546, 218, 546], fill=P["wood1"] + (255,))
+    d.rectangle([144, 524, 150, 532], fill=P["ink"] + (255,))
+    d.rectangle([145, 522, 149, 530], fill=P["amber"] + (255,))
+    d.line([147, 516, 147, 522], fill=P["stone3"] + (255,))
+    d.rectangle([176, 534, 190, 542], fill=P["paper"] + (255,))
+    d.line([179, 537, 187, 537], fill=P["paper2"] + (255,))
+    img = add_glow(img, 147, 524, 30, P["amber"], 0.6)
+    img = add_glow(img, 184, 536, 22, P["amber"], 0.22)
+    d = ImageDraw.Draw(img)
+
+    # ---------- Downhill gate steps (bottom-center, y 596..640) ----------
+    d.rectangle([150, 596, 210, 640], fill=P["stone0"] + (255,))
+    for i, sy in enumerate(range(600, 638, 7)):
+        d.rectangle([150 - i * 2, sy, 210 + i * 2, sy + 4], fill=P["stone2"] + (255,))
+        d.line([150 - i * 2, sy, 210 + i * 2, sy], fill=P["stone3"] + (255,))
+    d.rectangle([140, 588, 150, 632], fill=P["stone2"] + (255,))
+    d.rectangle([210, 588, 220, 632], fill=P["stone2"] + (255,))
+    d.rectangle([140, 586, 150, 592], fill=P["stone4"] + (255,))
+    d.rectangle([210, 586, 220, 592], fill=P["stone4"] + (255,))
+
+    # subtle vignette + film noise
+    arr = np.array(img).astype(np.float32)
+    yy, xx = np.mgrid[0:H, 0:W]
+    cx, cy = W / 2, H / 2
+    d2 = ((xx - cx) / (W * 0.66)) ** 2 + ((yy - cy) / (H * 0.68)) ** 2
+    vig = np.clip(1.0 - 0.36 * np.clip(d2 - 0.35, 0, 4), 0.55, 1.0)
+    arr[:, :, :3] *= vig[:, :, None]
+    rng2 = np.random.default_rng(2032)
+    noise = rng2.normal(0, 2.6, size=(H, W, 1))
+    arr[:, :, :3] = np.clip(arr[:, :, :3] + noise, 0, 255)
+    img = Image.fromarray(arr.astype(np.uint8), "RGBA")
+    img.save(os.path.join(ASSETS, "background_school_hill.png"))
+
+
 def make_player():
     sheet = Image.new("RGBA", (40, 28), (0, 0, 0, 0))
     for frame in range(2):
@@ -464,6 +667,7 @@ def make_audio():
 
 if __name__ == "__main__":
     make_background()
+    make_school_hill_background()
     make_player()
     make_fragment()
     make_icon()

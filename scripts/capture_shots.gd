@@ -49,17 +49,45 @@ func _capture() -> void:
 	await create_timer(0.25).timeout
 	await _snap("03-memory.png")
 
-	# Final truth after all three memories are assembled.
-	for f in Layout.FRAGMENTS:
+	# Final truth after all three waterfront memories are assembled.
+	for f in Layout.fragments_for("waterfront"):
 		main.state.collect(f["id"])
-	for m in Layout.MEMORIES:
+	for m in Layout.memories_for("waterfront"):
 		main.state.assemble(m["id"])
-	main.state.truth_seen = true
+	main.state.mark_truth_seen()
 	main.state.save()
 	main.refresh_from_state()
 	main.open_truth_overlay()
 	await create_timer(0.25).timeout
 	await _snap("04-truth.png")
+	main._close_overlay()
+
+	# District 2: School Hill after the School Bell opens the school door.
+	main._enter_district("school_hill")
+	main._show_toast("School Hill. Nine more pages are waiting.", 3.0)
+	await create_timer(0.25).timeout
+	await _snap("05-school-hill.png")
+
+	# Mid-game on the hill: one hill memory ready, one partially found.
+	for id in ["attendance_ledger", "teachers_coat", "ninth_desk", "chalk_map", "fire_drill"]:
+		main.state.collect(id)
+	main.state.save()
+	main.refresh_from_state()
+	main.open_bench_overlay()
+	await create_timer(0.25).timeout
+	await _snap("06-hill-bench.png")
+
+	# Hill truth once all three hill memories are assembled.
+	for f in Layout.fragments_for("school_hill"):
+		main.state.collect(f["id"])
+	for m in Layout.memories_for("school_hill"):
+		main.state.assemble(m["id"])
+	main.state.mark_truth_seen("school_hill")
+	main.state.save()
+	main.refresh_from_state()
+	main.open_truth_overlay()
+	await create_timer(0.25).timeout
+	await _snap("07-hill-truth.png")
 
 	var cap := "user://low_tide_capture_save.json"
 	if FileAccess.file_exists(cap):

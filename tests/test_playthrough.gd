@@ -55,8 +55,14 @@ func _run() -> void:
 	check(main.layout_info.get("mode", "") in ["column", "rail"], "adaptive layout resolved")
 	check(main.ui_root.size.x >= 360.0 and main.ui_root.size.y >= 640.0, "UI root covers logical viewport")
 	check(main.world_root.position.is_equal_approx(main.layout_info["world_origin"]), "world offset matches layout")
+	check(main.state.district == "waterfront", "playthrough starts on waterfront")
 
-	for f in Layout.FRAGMENTS:
+	# Gate is locked before The School Bell is assembled.
+	var gate_w: Dictionary = Layout.gate_for("waterfront")
+	main._handle_tap(main.layout_info["world_origin"] + (gate_w["rect"] as Rect2).get_center())
+	check(main.state.district == "waterfront", "locked school gate keeps player on waterfront")
+
+	for f in Layout.fragments_for("waterfront"):
 		var ok: bool = await _walk_to_fragment(f["id"])
 		check(ok, "walked to and collected: " + str(f["id"]))
 		if not ok:
@@ -80,6 +86,52 @@ func _run() -> void:
 	check(main.state.truth_seen, "truth flag saved")
 	main._on_truth_done_pressed()
 	check(not main.overlay_open, "truth done closes overlay")
+	check(main.state.gate_unlocked("school_hill"), "school gate unlocked after school_bell")
+
+	# Enter School Hill through the school door gate.
+	main._handle_tap(main.layout_info["world_origin"] + (gate_w["rect"] as Rect2).get_center())
+	check(main.state.district == "school_hill", "tapping the school gate enters School Hill")
+	check(main.fragment_nodes.size() == 9, "nine page nodes on School Hill")
+	check(main.pages_label.text == "PAGES 0 / 9", "hill HUD pages reset to district")
+	check(main.memories_label.text == "MEMORIES 0 / 3", "hill HUD memories reset to district")
+	check(main.bg.texture.resource_path.ends_with("background_school_hill.png"), "hill background swapped in")
+	check(not main.tide_rect.visible, "tide shader hidden on School Hill")
+	check(main.area_label.text == "SCHOOLHOUSE YARD", "hill area label shown")
+
+	for f in Layout.fragments_for("school_hill"):
+		var ok2: bool = await _walk_to_fragment(f["id"])
+		check(ok2, "walked to and collected on hill: " + str(f["id"]))
+		if not ok2:
+			break
+	check(main.state.district_collect_count("school_hill") == 9, "all nine hill pages collected by walking")
+	check(main.fragment_nodes.is_empty(), "no hill page nodes remain")
+	check(main.state.collect_count() == 18, "eighteen pages collected overall")
+
+	main.open_bench_overlay()
+	check(main.overlay_kind == "bench", "hill bench overlay opens")
+	main._on_assemble_pressed("the_roll_call")
+	check(main.state.is_assembled("the_roll_call"), "hill memory assembled via UI handler")
+	main._on_memory_continue_pressed("the_roll_call")
+	check(main.overlay_kind == "bench", "hill continue returns to bench")
+	main._on_assemble_pressed("the_evacuation")
+	main._on_memory_continue_pressed("the_evacuation")
+	main._on_assemble_pressed("bell_ringers_name")
+	check(main.state.all_memories_assembled(), "three hill memories assembled")
+	main._on_memory_continue_pressed("bell_ringers_name")
+	check(main.overlay_kind == "truth", "hill truth overlay opens")
+	check(main.state.is_truth_seen("school_hill"), "hill truth flag saved")
+	check(main.state.is_truth_seen("waterfront"), "waterfront truth flag preserved")
+	main._on_truth_done_pressed()
+	check(not main.overlay_open, "hill truth done closes overlay")
+
+	# Walk back down to the waterfront through the hill steps gate.
+	var gate_h: Dictionary = Layout.gate_for("school_hill")
+	main._handle_tap(main.layout_info["world_origin"] + (gate_h["rect"] as Rect2).get_center())
+	check(main.state.district == "waterfront", "hill steps gate returns to waterfront")
+	check(main.fragment_nodes.is_empty(), "collected waterfront pages do not respawn")
+	check(main.pages_label.text == "PAGES 9 / 9", "waterfront HUD restored")
+	check(main.bg.texture.resource_path.ends_with("background.png"), "waterfront background restored")
+	check(main.tide_rect.visible, "tide shader visible again on waterfront")
 
 	main.open_settings_overlay()
 	check(main.overlay_open and main.overlay_kind == "settings", "settings overlay opens")

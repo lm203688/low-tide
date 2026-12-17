@@ -1,14 +1,19 @@
 extends RefCounted
 ## Rules + save state for "Hidden Ones: Low Tide".
 ## Pure data/logic so it can be unit-tested headlessly on CI.
+## Chapter 1 (M2): two districts ("waterfront", "school_hill") with a gated
+## transition and a v1 -> v2 save migration (old slice saves open at the waterfront).
 
 const Layout = preload("res://scripts/world_data.gd")
 const DEFAULT_SAVE_PATH := "user://low_tide_save.json"
+const SAVE_VERSION := 2
 
 var save_path := DEFAULT_SAVE_PATH
 var collected: Dictionary = {}
 var assembled: Dictionary = {}
 var truth_seen := false
+var hill_truth_seen := false
+var district := "waterfront"
 var settings := {"sound": true, "reduce_motion": false}
 
 
@@ -31,6 +36,38 @@ func fragment_ids() -> Array:
 	for f in Layout.FRAGMENTS:
 		out.append(f["id"])
 	return out
+
+
+func district_fragments(d: String = "") -> Array:
+	return Layout.fragments_for(district if d == "" else d)
+
+
+func district_memories(d: String = "") -> Array:
+	return Layout.memories_for(district if d == "" else d)
+
+
+func district_total_fragments(d: String) -> int:
+	return Layout.fragments_for(d).size()
+
+
+func district_collect_count(d: String) -> int:
+	var n := 0
+	for f in Layout.fragments_for(d):
+		if collected.has(f["id"]):
+			n += 1
+	return n
+
+
+func district_total_memories(d: String) -> int:
+	return Layout.memories_for(d).size()
+
+
+func district_assembled_count(d: String) -> int:
+	var n := 0
+	for m in Layout.memories_for(d):
+		if assembled.has(m["id"]):
+			n += 1
+	return n
 
 
 func is_collected(id: String) -> bool:
@@ -105,7 +142,48 @@ func total_memories() -> int:
 
 
 func all_memories_assembled() -> bool:
-	return assembled_count() == total_memories()
+	return district_assembled_count(district) == district_total_memories(district)
+
+
+func district_all_assembled(d: String) -> bool:
+	return district_assembled_count(d) == district_total_memories(d)
+
+
+# ---------------------------------------------------------------- districts
+
+func gate_unlocked(target: String) -> bool:
+	if target == "waterfront":
+		return true
+	for did in Layout.DISTRICTS.keys():
+		var g: Dictionary = Layout.gate_for(did)
+		if str(g.get("target", "")) == target:
+			var req: String = str(g.get("requires", ""))
+			if req == "":
+				return true
+			return is_assembled(req)
+	return false
+
+
+func enter_district(target: String) -> bool:
+	if not Layout.DISTRICTS.has(target):
+		return false
+	if not gate_unlocked(target):
+		return false
+	district = target
+	return true
+
+
+func is_truth_seen(d: String = "") -> bool:
+	var dd: String = district if d == "" else d
+	return hill_truth_seen if dd == "school_hill" else truth_seen
+
+
+func mark_truth_seen(d: String = "") -> void:
+	var dd: String = district if d == "" else d
+	if dd == "school_hill":
+		hill_truth_seen = true
+	else:
+		truth_seen = true
 
 
 func set_setting(key: String, value: Variant) -> void:
@@ -115,10 +193,12 @@ func set_setting(key: String, value: Variant) -> void:
 
 func to_dict() -> Dictionary:
 	return {
-		"version": 1,
+		"version": SAVE_VERSION,
+		"district": district,
 		"collected": collected.keys(),
 		"assembled": assembled.keys(),
 		"truth_seen": truth_seen,
+		"hill_truth_seen": hill_truth_seen,
 		"settings": settings.duplicate(),
 	}
 
@@ -155,6 +235,12 @@ func load_save() -> bool:
 			if memory_progress(str(mid)) == memory_by_id(str(mid))["fragments"].size():
 				assembled[str(mid)] = true
 	truth_seen = bool(data.get("truth_seen", false))
+	hill_truth_seen = bool(data.get("hill_truth_seen", false))
+	# v1 saves (the 1.0 slice) have no "district" key -> open at the waterfront.
+	var saved_district := str(data.get("district", "waterfront"))
+	district = "waterfront"
+	if Layout.DISTRICTS.has(saved_district) and gate_unlocked(saved_district):
+		district = saved_district
 	var saved_settings: Variant = data.get("settings", {})
 	if typeof(saved_settings) == TYPE_DICTIONARY:
 		for k in ["sound", "reduce_motion"]:
@@ -167,5 +253,7 @@ func reset() -> void:
 	collected = {}
 	assembled = {}
 	truth_seen = false
+	hill_truth_seen = false
+	district = "waterfront"
 	settings = {"sound": true, "reduce_motion": false}
 	save()

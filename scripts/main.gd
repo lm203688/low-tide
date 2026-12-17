@@ -35,6 +35,9 @@ var backdrop: ColorRect
 var world_root: Node2D
 
 var player: Sprite2D
+var bg: Sprite2D
+var bench_world_label: Label
+var gate_world_label: Label
 var tide_rect: ColorRect
 var tide_mat: ShaderMaterial
 var fragment_nodes: Dictionary = {}
@@ -72,9 +75,13 @@ func _ready() -> void:
 	_build_world()
 	_build_ui()
 	_apply_layout()
+	_apply_district_visuals()
 	refresh_from_state()
 	_apply_settings()
-	_show_toast("The tide is out. Gather the glowing pages.", 4.0)
+	if state.district == "school_hill":
+		_show_toast("School Hill. Gather the glowing pages.", 4.0)
+	else:
+		_show_toast("The tide is out. Gather the glowing pages.", 4.0)
 	if not get_viewport().size_changed.is_connected(_on_viewport_resized):
 		get_viewport().size_changed.connect(_on_viewport_resized)
 	set_process(true)
@@ -138,7 +145,7 @@ func _build_world() -> void:
 	world_root.position = Vector2.ZERO
 	add_child(world_root)
 
-	var bg := Sprite2D.new()
+	bg = Sprite2D.new()
 	bg.texture = load("res://assets/background.png")
 	bg.centered = false
 	bg.position = Vector2.ZERO
@@ -156,18 +163,31 @@ func _build_world() -> void:
 	tide_rect.z_index = -9
 	world_root.add_child(tide_rect)
 
-	var bench_label := Label.new()
-	bench_label.text = "MEMORY BENCH"
-	bench_label.position = Vector2(120, 492)
-	bench_label.size = Vector2(120, 14)
-	bench_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	bench_label.add_theme_font_size_override("font_size", 8)
-	bench_label.add_theme_color_override("font_color", C_AMBER)
-	bench_label.add_theme_color_override("font_outline_color", Color(0.02, 0.05, 0.08, 0.95))
-	bench_label.add_theme_constant_override("outline_size", 2)
-	bench_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bench_label.z_index = 2
-	world_root.add_child(bench_label)
+	bench_world_label = Label.new()
+	bench_world_label.text = "MEMORY BENCH"
+	bench_world_label.position = Vector2(120, 492)
+	bench_world_label.size = Vector2(120, 14)
+	bench_world_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	bench_world_label.add_theme_font_size_override("font_size", 8)
+	bench_world_label.add_theme_color_override("font_color", C_AMBER)
+	bench_world_label.add_theme_color_override("font_outline_color", Color(0.02, 0.05, 0.08, 0.95))
+	bench_world_label.add_theme_constant_override("outline_size", 2)
+	bench_world_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bench_world_label.z_index = 2
+	world_root.add_child(bench_world_label)
+
+	gate_world_label = Label.new()
+	gate_world_label.text = "SCHOOL HILL"
+	gate_world_label.position = Vector2(16, 242)
+	gate_world_label.size = Vector2(120, 14)
+	gate_world_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	gate_world_label.add_theme_font_size_override("font_size", 8)
+	gate_world_label.add_theme_color_override("font_color", C_TEAL)
+	gate_world_label.add_theme_color_override("font_outline_color", Color(0.02, 0.05, 0.08, 0.95))
+	gate_world_label.add_theme_constant_override("outline_size", 2)
+	gate_world_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gate_world_label.z_index = 2
+	world_root.add_child(gate_world_label)
 
 	player = Sprite2D.new()
 	player.texture = load("res://assets/player.png")
@@ -179,6 +199,31 @@ func _build_world() -> void:
 	player.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	player.z_index = 5
 	world_root.add_child(player)
+
+
+func _apply_district_visuals() -> void:
+	var d: Dictionary = Layout.district_by_id(state.district)
+	bg.texture = load(str(d["background"]))
+	if tide_rect != null:
+		tide_rect.visible = state.district == "waterfront"
+	if bench_world_label != null:
+		var bl: Vector2 = d["bench_label_pos"]
+		bench_world_label.position = bl
+		bench_world_label.size = Vector2(120, 14)
+	if gate_world_label != null:
+		var gate: Dictionary = d.get("gate", {})
+		if gate.is_empty():
+			gate_world_label.visible = false
+		else:
+			gate_world_label.visible = true
+			gate_world_label.text = str(gate.get("label", ""))
+			var gl: Vector2 = gate.get("label_pos", Vector2(120, 14))
+			gate_world_label.position = gl
+			gate_world_label.size = Vector2(120, 14)
+	if player != null:
+		player.position = d["player_start"]
+		facing = 1
+		target_active = false
 
 
 func _make_fragment_node(f: Dictionary) -> Node2D:
@@ -214,7 +259,7 @@ func _clear_fragment_nodes() -> void:
 
 func refresh_from_state() -> void:
 	_clear_fragment_nodes()
-	for f in Layout.FRAGMENTS:
+	for f in Layout.fragments_for(state.district):
 		if not state.is_collected(f["id"]):
 			fragment_nodes[f["id"]] = _make_fragment_node(f)
 	_remove_collected_dupes()
@@ -236,39 +281,45 @@ func _remove_collected_dupes() -> void:
 func refresh_hud() -> void:
 	if pages_label == null:
 		return
-	pages_label.text = "PAGES %d / %d" % [state.collect_count(), state.total_fragments()]
-	memories_label.text = "MEMORIES %d / %d" % [state.assembled_count(), state.total_memories()]
+	var d: String = state.district
+	pages_label.text = "PAGES %d / %d" % [state.district_collect_count(d), state.district_total_fragments(d)]
+	memories_label.text = "MEMORIES %d / %d" % [state.district_assembled_count(d), state.district_total_memories(d)]
 
 
 func _update_hint() -> void:
 	if hint_label == null:
 		return
-	if state.collect_count() == 0:
-		hint_label.text = "Tap the street to walk. Glowing pages are waiting."
-	elif state.collect_count() < state.total_fragments():
+	var d: String = state.district
+	var found: int = state.district_collect_count(d)
+	var total: int = state.district_total_fragments(d)
+	if found == 0:
+		if d == "school_hill":
+			hint_label.text = "Tap the schoolyard to walk. Glowing pages are waiting on the hill."
+		else:
+			hint_label.text = "Tap the street to walk. Glowing pages are waiting."
+	elif found < total:
 		hint_label.text = "Gather the rest, then tap the Memory Bench."
-	elif not state.all_memories_assembled():
+	elif not state.district_all_assembled(d):
 		hint_label.text = "All pages found. Tap the Memory Bench to assemble them."
+	elif state.is_truth_seen(d):
+		hint_label.text = str(Layout.district_by_id(d)["hint_after_truth"])
 	else:
-		hint_label.text = "The truth is recovered. Tap the Memory Bench to read it again."
+		hint_label.text = "The memories are whole. Tap the Memory Bench to reveal the truth."
 
 
 func _update_area_label() -> void:
 	if area_label == null or player == null:
 		return
 	var p: Vector2 = player.position
-	var area := "HARBOR LANE"
-	if p.y < 342.0 and p.x < 178.0:
-		area = "SCHOOL ROAD"
-	elif p.y < 356.0 and p.x >= 178.0:
-		area = "CHAPEL ROW"
+	var area: String = Layout.area_name(state.district, p)
 	if area_label.text != area:
 		area_label.text = area
 
 
 func _blocked(pos: Vector2) -> bool:
 	var feet := Rect2(pos.x - 6.0, pos.y - 6.0, 12.0, 8.0)
-	for obs in Layout.OBSTACLES:
+	var d: Dictionary = Layout.district_by_id(state.district)
+	for obs in d["obstacles"]:
 		if feet.intersects(obs):
 			return true
 	return false
@@ -276,10 +327,11 @@ func _blocked(pos: Vector2) -> bool:
 
 func _move_player(delta: Vector2) -> void:
 	var p: Vector2 = player.position
-	var nx := clampf(p.x + delta.x, Layout.WALK_RECT.position.x, Layout.WALK_RECT.end.x)
+	var wr: Rect2 = Layout.district_by_id(state.district)["walk_rect"]
+	var nx := clampf(p.x + delta.x, wr.position.x, wr.end.x)
 	if not _blocked(Vector2(nx, p.y)):
 		p.x = nx
-	var ny := clampf(p.y + delta.y, Layout.WALK_RECT.position.y, Layout.WALK_RECT.end.y)
+	var ny := clampf(p.y + delta.y, wr.position.y, wr.end.y)
 	if not _blocked(Vector2(p.x, ny)):
 		p.y = ny
 	player.position = p
@@ -360,7 +412,7 @@ func _animate_world() -> void:
 
 
 func _check_pickup() -> void:
-	for f in Layout.FRAGMENTS:
+	for f in Layout.fragments_for(state.district):
 		var id: String = f["id"]
 		if state.is_collected(id):
 			continue
@@ -381,10 +433,16 @@ func _collect_fragment(id: String) -> void:
 		_pop_and_free(node)
 	refresh_hud()
 	_update_hint()
-	if state.collect_count() == state.total_fragments():
-		_show_toast("All nine pages recovered. Return to the Memory Bench.", 4.0)
+	var d: String = state.district
+	var found: int = state.district_collect_count(d)
+	var total: int = state.district_total_fragments(d)
+	if found == total:
+		if d == "school_hill":
+			_show_toast("All nine pages on the hill recovered. Return to the Memory Bench.", 4.0)
+		else:
+			_show_toast("All nine pages recovered. Return to the Memory Bench.", 4.0)
 	else:
-		_show_toast("Page recovered: %s (%d / %d)" % [f["title"], state.collect_count(), state.total_fragments()], 2.8)
+		_show_toast("Page recovered: %s (%d / %d)" % [f["title"], found, total], 2.8)
 
 
 func _pop_and_free(node: Node2D) -> void:
@@ -559,27 +617,55 @@ func _handle_tap(screen_pos: Vector2) -> void:
 	# 360x640 coordinates and may be inset on tall phones or on the iPad rail.
 	var origin: Vector2 = layout_info.get("world_origin", Vector2.ZERO)
 	var pos: Vector2 = screen_pos - origin
-	if Layout.BENCH_RECT.has_point(pos):
+	var d: Dictionary = Layout.district_by_id(state.district)
+	var gate: Dictionary = d.get("gate", {})
+	if not gate.is_empty() and (gate["rect"] as Rect2).has_point(pos):
+		_try_gate(gate)
+		return
+	if (d["bench_rect"] as Rect2).has_point(pos):
 		open_bench_overlay()
 		return
+	var frags: Array = Layout.fragments_for(state.district)
 	var best_id := ""
 	var best_dist := PICKUP_TAP_RADIUS
-	for f in Layout.FRAGMENTS:
+	for f in frags:
 		if state.is_collected(f["id"]):
 			continue
-		var d: float = pos.distance_to(f["pos"])
-		if d < best_dist:
-			best_dist = d
+		var dist: float = pos.distance_to(f["pos"])
+		if dist < best_dist:
+			best_dist = dist
 			best_id = f["id"]
 	if best_id != "":
-		for f in Layout.FRAGMENTS:
+		for f in frags:
 			if f["id"] == best_id:
 				target_pos = f["pos"]
 				target_active = true
 				return
-	if Layout.WALK_RECT.grow(-4.0).has_point(pos):
+	if (d["walk_rect"] as Rect2).grow(-4.0).has_point(pos):
 		target_pos = pos
 		target_active = true
+
+
+func _try_gate(gate: Dictionary) -> void:
+	var req: String = str(gate.get("requires", ""))
+	if req != "" and not state.is_assembled(req):
+		_show_toast(str(gate.get("locked_toast", "The way is shut.")), 3.0)
+		return
+	var target: String = str(gate.get("target", ""))
+	_enter_district(target)
+
+
+func _enter_district(target: String) -> bool:
+	if not state.enter_district(target):
+		return false
+	state.save()
+	_apply_district_visuals()
+	refresh_from_state()
+	if target == "school_hill":
+		_show_toast("School Hill. Nine more pages are waiting.", 3.0)
+	else:
+		_show_toast("Back on the Marrow Bay waterfront.", 3.0)
+	return true
 
 
 # ---------------------------------------------------------------- overlays
@@ -640,7 +726,8 @@ func _panel_title(panel: Panel, kicker: String, title_text: String) -> void:
 func open_bench_overlay() -> void:
 	var panel := _begin_overlay()
 	overlay_kind = "bench"
-	_panel_title(panel, "HARBOR LANE // ASSEMBLY", "MEMORY BENCH")
+	var d: String = state.district
+	_panel_title(panel, str(Layout.district_by_id(d)["kicker"]), "MEMORY BENCH")
 
 	var sub := _make_label("Three pages make one true memory.", 8, C_MUTED)
 	sub.position = Vector2(0, 66)
@@ -649,13 +736,13 @@ func open_bench_overlay() -> void:
 	panel.add_child(sub)
 
 	var card_y := 84.0
-	for m in Layout.MEMORIES:
+	for m in Layout.memories_for(d):
 		_build_memory_card(panel, m, card_y)
 		card_y += 120.0
 
-	var truth_ready: bool = state.all_memories_assembled() and bool(state.truth_seen)
+	var truth_ready: bool = state.district_all_assembled(d) and state.is_truth_seen(d)
 	var back_y := 496.0
-	if state.all_memories_assembled():
+	if state.district_all_assembled(d):
 		var replay := Button.new()
 		replay.position = Vector2(12, 456)
 		replay.size = Vector2(300, 34)
@@ -763,7 +850,7 @@ func open_memory_overlay(mid: String) -> void:
 	panel.add_child(body)
 	body.size = Vector2(280, 360)
 
-	var count_label := _make_label("MEMORY %d OF %d" % [_memory_index(mid) + 1, state.total_memories()], 8, C_MUTED)
+	var count_label := _make_label("MEMORY %d OF %d" % [_memory_index(mid) + 1, state.district_total_memories(state.district)], 8, C_MUTED)
 	count_label.position = Vector2(0, 452)
 	count_label.size = Vector2(324, 12)
 	count_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -779,15 +866,16 @@ func open_memory_overlay(mid: String) -> void:
 
 
 func _memory_index(mid: String) -> int:
-	for i in range(Layout.MEMORIES.size()):
-		if Layout.MEMORIES[i]["id"] == mid:
+	var mems: Array = Layout.memories_for(state.district)
+	for i in range(mems.size()):
+		if mems[i]["id"] == mid:
 			return i
 	return 0
 
 
 func _on_memory_continue_pressed(_mid: String) -> void:
-	if state.all_memories_assembled() and not bool(state.truth_seen):
-		state.truth_seen = true
+	if state.all_memories_assembled() and not state.is_truth_seen():
+		state.mark_truth_seen()
 		state.save()
 		open_truth_overlay()
 	else:
@@ -796,8 +884,8 @@ func _on_memory_continue_pressed(_mid: String) -> void:
 
 func _on_replay_truth_pressed() -> void:
 	if state.all_memories_assembled():
-		if not bool(state.truth_seen):
-			state.truth_seen = true
+		if not state.is_truth_seen():
+			state.mark_truth_seen()
 			state.save()
 		open_truth_overlay()
 
@@ -805,9 +893,11 @@ func _on_replay_truth_pressed() -> void:
 func open_truth_overlay() -> void:
 	var panel := _begin_overlay()
 	overlay_kind = "truth"
-	_panel_title(panel, "TRUTH RECOVERED", Layout.TRUTH["title"])
+	var d: String = state.district
+	var truth: Dictionary = Layout.truth_for(d)
+	_panel_title(panel, "TRUTH RECOVERED", truth["title"])
 
-	var body := _make_label(Layout.TRUTH["body"], 10, Color("e8e2cf"))
+	var body := _make_label(truth["body"], 10, Color("e8e2cf"))
 	body.position = Vector2(22, 74)
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_theme_constant_override("line_spacing", 4)
@@ -816,7 +906,8 @@ func open_truth_overlay() -> void:
 	body.size = Vector2(280, 360)
 
 	var stats := _make_label("PAGES %d / %d  -  MEMORIES %d / %d" % [
-		state.collect_count(), state.total_fragments(), state.assembled_count(), state.total_memories()
+		state.district_collect_count(d), state.district_total_fragments(d),
+		state.district_assembled_count(d), state.district_total_memories(d)
 	], 8, C_TEAL)
 	stats.position = Vector2(0, 452)
 	stats.size = Vector2(324, 12)
@@ -826,7 +917,7 @@ func open_truth_overlay() -> void:
 	var done := Button.new()
 	done.position = Vector2(12, 500)
 	done.size = Vector2(300, 38)
-	done.text = "SLICE COMPLETE"
+	done.text = "SLICE COMPLETE" if d == "waterfront" else "HILL COMPLETE"
 	_style_button(done, 10)
 	done.pressed.connect(_on_truth_done_pressed)
 	panel.add_child(done)
@@ -836,7 +927,11 @@ func _on_truth_done_pressed() -> void:
 	_close_overlay()
 	refresh_hud()
 	_update_hint()
-	_show_toast("The gate below opens in the next tide.", 3.0)
+	var d: String = state.district
+	if d == "waterfront" and state.gate_unlocked("school_hill"):
+		_show_toast("The school door on School Road is open now.", 3.5)
+	else:
+		_show_toast(str(Layout.district_by_id(d)["truth_toast"]), 3.5)
 
 
 func open_settings_overlay() -> void:
