@@ -50,10 +50,37 @@ python3 tools/gen_assets.py
 
 `--capture` switches the save path to an isolated file so screenshot/test runs never read or overwrite a player's progress.
 
+### Adaptive layouts (M1)
+
+`window/stretch/aspect="expand"` keeps the 360x640 world pixel-exact and gives the
+extra room to the UI instead of letterboxing:
+
+- **Tall iPhones** (e.g. 19.5:9 -> logical 360x782): `column` mode centers the world
+  vertically, keeps the HUD at the top and anchors the Memory Bench button to the bottom.
+- **iPad 13" portrait** (2064x2752 -> logical 480x640): `rail` mode pins the world to
+  the left and places counters, Settings, area readout, hint and Memory Bench in a
+  dedicated right-hand control rail.
+- **iPad 11" / mini** (~447x640 logical): not wide enough for a rail, so the world and
+  HUD stay centered with pixel-exact margins instead of stretching.
+
+Layout rects live in `scripts/adaptive_layout.gd` (pure math, unit-tested) and taps are
+mapped back into world coordinates. Capture any layout by passing `--resolution`:
+
+```bash
+xvfb-run -a -s "-screen 0 1320x2868x24" godot --path . --resolution 1320x2868 \
+  --rendering-driver opengl3 --audio-driver Dummy \
+  -s res://scripts/capture_shots.gd -- --capture
+xvfb-run -a -s "-screen 0 2100x2800x24" godot --path . --resolution 2064x2752 \
+  --rendering-driver opengl3 --audio-driver Dummy \
+  -s res://scripts/capture_shots.gd -- --capture
+```
+
 ## Status
 
 - **Done (M0):** one waterfront district, 9 pages, 3 memories, final truth, autosave, settings, procedural art/audio, passing unit + integration tests, verified screenshots.
 - **iOS build proven (2026-12-17):** upgraded to Godot 4.8 because iOS 27 terminates apps that do not adopt the UIScene lifecycle (Godot 4.3 crashed with `UIApplicationEvaluateRuntimeIssueForNoSceneLifecycleAdoption`). CI workflows live in `lm203688/followdeck-ios`: `lowtide-ios-archive.yml` exports the Xcode project, archives with the App Store profile, and produces a signed arm64 IPA for `com.lixing.lowtide` 1.0 (1), min iOS 16.0, with `UIApplicationSceneManifest` in Info.plist. The official 4.8 templates ship broken simulator slices (arm64 sim objects are x86_64, AccessKit only arm64 sim), so the simulator lane is not usable; the signed IPA lane is the working path.
-- **Not yet:** real-device / TestFlight run, iPad re-layout, App Store Connect app record, upload and submission. Those are M1–M3 in `GDD.md`.
+- **M1 (2026-12-17):** adaptive layout (`scripts/adaptive_layout.gd`): column mode for tall iPhones, right control rail for iPad 13", centered margins for iPad 11"/mini; 40-logical-px Settings target; larger page tap radius; adaptive layout + tap mapping covered by 21 new checks.
+- **M3 (2026-12-17):** ASC app record created, build 1 VALID and attached, metadata / $3.99 / age rating / 8 screenshots / review notes written, privacy questionnaire published, availability set to 174 territories (mainland China off), version 1.0 submitted (`WAITING_FOR_REVIEW`).
+- **Not yet:** real-device / TestFlight run, Chapter 1 content expansion (M2: 3 districts / 27 pages / 9 memories; District 2 "School Hill" drafted in `GDD.md`).
 
 All UI and narrative text is English only. No ads, IAP, accounts, analytics, or third-party art/audio.

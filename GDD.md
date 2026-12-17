@@ -2,7 +2,7 @@
 
 **Pitch:** A drowned town leaves one page behind each time the tide retreats. Walk the wet streets, gather nine memory pages, and assemble three true memories at the harbor bench to learn why Marrow Bay went under.
 
-**Platform & business:** iPhone + iPad (portrait), Godot 4.3, English only, one-time purchase **$3.99**, no ads / IAP / accounts / analytics. Available in all App Store territories except mainland China. Offline, autosave, 360×640 base pixel art (720×1280 nearest-neighbour output).
+**Platform & business:** iPhone + iPad (portrait), Godot 4.8, English only, one-time purchase **$3.99**, no ads / IAP / accounts / analytics. Available in all App Store territories except mainland China. Offline, autosave, 360×640 base pixel art (720×1280 nearest-neighbour output).
 
 ## Core loop (30 seconds to fun)
 1. **Walk** the low-tide street: tap anywhere to move, or WASD / arrows on desktop. Buildings block movement; the area label names School Road, Chapel Row, or Harbor Lane.
@@ -33,7 +33,7 @@
 - **Audio:** procedural 4-second surf loop + two chime cues (`chime_collect`, `chime_assemble`); no licensed library; Sound toggle mutes the Master bus; Reduce Motion freezes shader time, page bobbing, and pulsing glows and holds the walk frame.
 
 ## Technical architecture
-- **Engine:** Godot 4.3, GL Compatibility renderer, `canvas_items` stretch, 9:16 `keep` aspect (iPad layout adaptation is M2).
+- **Engine:** Godot 4.8, GL Compatibility renderer, `canvas_items` stretch, `expand` aspect with adaptive layout (`scripts/adaptive_layout.gd`): column on phones (9:16 to 19.5:9) and a right control rail on iPad 13", centered pixel-exact margins on iPad 11"/mini.
 - **Data/logic:** `scripts/world_data.gd` (fragments, memories, truth, walk rect, obstacles, player start, bench rect) and `scripts/game_state.gd` (progression, recipe validation, save/load, settings). Both are engine-node-free and unit-testable.
 - **Presentation:** `scripts/main.gd` builds world + UI in code; `scenes/Main.tscn` is a single root node. `shaders/tide.gdshader` animates sea glints on the horizon strip.
 - **Save:** `user://low_tide_save.json` — collected page ids, assembled memory ids, truth flag, settings. Loads re-validate recipes so a hand-edited save cannot claim an unearned memory; corrupt JSON falls back to an empty state. Capture/screenshot runs isolate the save path.
@@ -44,9 +44,20 @@
 | Milestone | What | Exit criterion |
 |---|---|---|
 | **M0 — Slice (done)** | One street, 9 pages, 3 memories, truth, save/settings, tests, screenshots | `test_state` + `test_playthrough` pass; 4 clean screenshots |
-| **M1 — Touch & layout** | Pixel-art touch polish, iPad re-layout, back-to-tide flow polish, onboarding via first-page toast | Playable on simulator with touch target audit; 2nd district drafted |
-| **M2 — Chapter 1 content** | 3 districts, 27 pages, 9 memories, full truth, more ambient audio, accessibility (dynamic text/VoiceOver basics) | 25–30 min playthrough; 3 memory arcs + finale; store screenshots ready |
-| **M3 — Ship** | Godot iOS export, signing, TestFlight, ASC record/metadata/privacy/availability, review submission | Build VALID + attached; submitted `WAITING_FOR_REVIEW` |
+| **M1 — Touch & layout (done 2026-12-17)** | Adaptive `expand` layout: column on tall iPhones, right control rail on iPad 13", centered margins on iPad 11"/mini; 40-logical-px Settings target; page tap radius 28; verified with phone + iPad captures | Layout rects unit-tested, tap mapping tested, captures verified; 2nd district drafted below |
+| **M2 — Chapter 1 content** | 3 districts, 27 pages, 9 memories, full truth, more ambient audio, accessibility (dynamic text/VoiceOver basics) | 25–30 min playthrough; 3 memory arcs + finale; store screenshots ready (target 1.1) |
+| **M3 — Ship (submitted 2026-12-17)** | Godot iOS export, signing, ASC record/metadata/screenshots/$3.99/age rating/privacy/174-territory availability (mainland China off), review submission | Build 1 VALID + attached; submitted `WAITING_FOR_REVIEW`; live TestFlight/real-device run still to do |
+
+## Chapter 1 expansion draft — District 2: School Hill (M2)
+
+Planned for the 1.1 content update (keeps the 1.0 slice intact while review is pending).
+
+- **Entry:** the School Road gate in the waterfront opens once *I. The School Bell* is assembled; a "Walk up to School Hill" prompt appears at the school door. Returning uses the same gate.
+- **Space:** a second single-screen 360x640 street, terraced uphill — schoolhouse, bell yard, boarded terrace and the hill steps. Reuses `world_data.gd` screen structure (walk rect, obstacles, bench), so each district is just another data block; `game_state` gains a `district` field plus per-district fragments and a save migration that defaults old saves to the waterfront.
+- **9 memory pages:** Attendance Ledger, Bell Rope End, Chalk Map, Teacher's Coat, Fire Drill Slip, Rooftop Kite, Evac Whistle, Missing Shoe, The Ninth Desk.
+- **3 memories:** IV. *The Roll Call* · V. *The Evacuation* · VI. *The Bell Ringer's Name* — resolving who rang the bell and why the ninth name was rubbed out.
+- **Light mechanic (new):** the player's lantern circle brightens dark windows; pages inside dark windows only appear when walked past with the lantern. Reduce Motion keeps the light static.
+- **Exit criteria:** 27 pages / 9 memories total; playthrough test walks both districts; save migration test from a v1 slice save; iPhone tall + iPad rail captures updated.
 
 ## Risks & mitigations
 - **Art content volume** → procedural generator + strict palette; every new prop is a function in `gen_assets.py`.

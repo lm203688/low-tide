@@ -4,11 +4,13 @@ extends Node2D
 ## boot the scene headlessly and capture screenshots without editor steps.
 
 const Layout = preload("res://scripts/world_data.gd")
+const Adaptive = preload("res://scripts/adaptive_layout.gd")
 const StateScript = preload("res://scripts/game_state.gd")
 const TIDE_SHADER = preload("res://shaders/tide.gdshader")
 
 const SPEED := 76.0
 const PICKUP_DISTANCE := 14.0
+const PICKUP_TAP_RADIUS := 28.0
 
 const C_BG := Color("08151f")
 const C_INK := Color("030a0f")
@@ -28,6 +30,10 @@ var target_active := false
 var reduce_motion := false
 var reset_armed := false
 
+var layout_info: Dictionary = {}
+var backdrop: ColorRect
+var world_root: Node2D
+
 var player: Sprite2D
 var tide_rect: ColorRect
 var tide_mat: ShaderMaterial
@@ -35,6 +41,9 @@ var fragment_nodes: Dictionary = {}
 
 var ui_layer: CanvasLayer
 var ui_root: Control
+var top_panel: Panel
+var title_label: Label
+var settings_btn: Button
 var pages_label: Label
 var memories_label: Label
 var area_label: Label
@@ -62,9 +71,12 @@ func _ready() -> void:
 	_build_audio()
 	_build_world()
 	_build_ui()
+	_apply_layout()
 	refresh_from_state()
 	_apply_settings()
 	_show_toast("The tide is out. Gather the glowing pages.", 4.0)
+	if not get_viewport().size_changed.is_connected(_on_viewport_resized):
+		get_viewport().size_changed.connect(_on_viewport_resized)
 	set_process(true)
 
 
@@ -114,13 +126,25 @@ func _play_sfx(p: AudioStreamPlayer) -> void:
 # ---------------------------------------------------------------- world
 
 func _build_world() -> void:
+	backdrop = ColorRect.new()
+	backdrop.color = C_BG
+	backdrop.position = Vector2.ZERO
+	backdrop.size = Layout.BASE_SIZE
+	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	backdrop.z_index = -20
+	add_child(backdrop)
+
+	world_root = Node2D.new()
+	world_root.position = Vector2.ZERO
+	add_child(world_root)
+
 	var bg := Sprite2D.new()
 	bg.texture = load("res://assets/background.png")
 	bg.centered = false
 	bg.position = Vector2.ZERO
 	bg.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	bg.z_index = -10
-	add_child(bg)
+	world_root.add_child(bg)
 
 	tide_rect = ColorRect.new()
 	tide_rect.position = Vector2(0, 104)
@@ -130,7 +154,7 @@ func _build_world() -> void:
 	tide_mat.shader = TIDE_SHADER
 	tide_rect.material = tide_mat
 	tide_rect.z_index = -9
-	add_child(tide_rect)
+	world_root.add_child(tide_rect)
 
 	var bench_label := Label.new()
 	bench_label.text = "MEMORY BENCH"
@@ -143,7 +167,7 @@ func _build_world() -> void:
 	bench_label.add_theme_constant_override("outline_size", 2)
 	bench_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bench_label.z_index = 2
-	add_child(bench_label)
+	world_root.add_child(bench_label)
 
 	player = Sprite2D.new()
 	player.texture = load("res://assets/player.png")
@@ -154,7 +178,7 @@ func _build_world() -> void:
 	player.offset = Vector2(0, -14)
 	player.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	player.z_index = 5
-	add_child(player)
+	world_root.add_child(player)
 
 
 func _make_fragment_node(f: Dictionary) -> Node2D:
@@ -177,7 +201,7 @@ func _make_fragment_node(f: Dictionary) -> Node2D:
 	page.position = Vector2(0, -2)
 	node.add_child(page)
 
-	add_child(node)
+	world_root.add_child(node)
 	return node
 
 
@@ -418,45 +442,32 @@ func _build_ui() -> void:
 	ui_layer.add_child(ui_root)
 
 	var top := Panel.new()
-	top.position = Vector2(8, 8)
-	top.size = Vector2(344, 52)
+	top_panel = top
 	top.add_theme_stylebox_override("panel", _stylebox(Color(0.02, 0.06, 0.09, 0.88), Color("2b5a66"), 1))
 	top.mouse_filter = Control.MOUSE_FILTER_STOP
 	ui_root.add_child(top)
 
-	var title := _make_label("THE HIDDEN ONES // LOW TIDE", 8, C_TEAL)
-	title.position = Vector2(10, 5)
-	title.size = Vector2(250, 12)
-	top.add_child(title)
+	title_label = _make_label("THE HIDDEN ONES // LOW TIDE", 8, C_TEAL)
+	top.add_child(title_label)
 
 	pages_label = _make_label("PAGES 0 / 9", 10, C_PAPER)
-	pages_label.position = Vector2(10, 22)
-	pages_label.size = Vector2(104, 16)
 	top.add_child(pages_label)
 
 	memories_label = _make_label("MEMORIES 0 / 3", 10, C_AMBER)
-	memories_label.position = Vector2(114, 22)
-	memories_label.size = Vector2(140, 16)
 	top.add_child(memories_label)
 
-	var settings_btn := Button.new()
+	settings_btn = Button.new()
 	settings_btn.text = "SETTINGS"
-	settings_btn.position = Vector2(268, 12)
-	settings_btn.size = Vector2(68, 28)
 	_style_button(settings_btn, 8)
 	settings_btn.pressed.connect(open_settings_overlay)
 	top.add_child(settings_btn)
 
 	area_label = _make_label("HARBOR LANE", 8, C_AMBER)
-	area_label.position = Vector2(12, 66)
-	area_label.size = Vector2(180, 12)
 	area_label.add_theme_color_override("font_outline_color", Color(0.02, 0.05, 0.08, 0.9))
 	area_label.add_theme_constant_override("outline_size", 2)
 	ui_root.add_child(area_label)
 
 	toast_label = _make_label("", 10, Color("ffe2a8"))
-	toast_label.position = Vector2(16, 92)
-	toast_label.size = Vector2(328, 30)
 	toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	toast_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	toast_label.add_theme_color_override("font_outline_color", Color(0.02, 0.04, 0.06, 0.95))
@@ -465,20 +476,57 @@ func _build_ui() -> void:
 	ui_root.add_child(toast_label)
 
 	hint_label = _make_label("", 8, Color(0.73, 0.82, 0.82, 0.85))
-	hint_label.position = Vector2(10, 564)
-	hint_label.size = Vector2(340, 14)
-	hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint_label.add_theme_color_override("font_outline_color", Color(0.02, 0.04, 0.06, 0.9))
 	hint_label.add_theme_constant_override("outline_size", 2)
 	ui_root.add_child(hint_label)
 
 	bench_button = Button.new()
-	bench_button.position = Vector2(8, 586)
-	bench_button.size = Vector2(344, 44)
 	bench_button.text = "MEMORY BENCH"
 	_style_button(bench_button, 12)
 	bench_button.pressed.connect(open_bench_overlay)
 	ui_root.add_child(bench_button)
+
+
+func _apply_rect(ctrl: Control, rect: Rect2) -> void:
+	ctrl.position = rect.position
+	ctrl.size = rect.size
+
+
+func _apply_layout() -> void:
+	var vp: Vector2 = get_viewport_rect().size
+	layout_info = Adaptive.compute(vp)
+	ui_root.size = layout_info["viewport"]
+	backdrop.size = layout_info["viewport"]
+	world_root.position = layout_info["world_origin"]
+	_apply_rect(top_panel, layout_info["top"])
+	_apply_rect(title_label, layout_info["title"])
+	title_label.text = layout_info["title_text"]
+	_apply_rect(pages_label, layout_info["pages"])
+	_apply_rect(memories_label, layout_info["memories"])
+	_apply_rect(settings_btn, layout_info["settings"])
+	_apply_rect(area_label, layout_info["area"])
+	_apply_rect(toast_label, layout_info["toast"])
+	_apply_rect(hint_label, layout_info["hint"])
+	hint_label.horizontal_alignment = layout_info["hint_align"]
+	hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if layout_info["hint_wrap"] else TextServer.AUTOWRAP_OFF
+	_apply_rect(bench_button, layout_info["bench"])
+	bench_button.text = layout_info["bench_text"]
+	bench_button.add_theme_font_size_override("font_size", 10 if layout_info["mode"] == "rail" else 12)
+	if overlay_root != null and is_instance_valid(overlay_root):
+		_reposition_overlay()
+
+
+func _reposition_overlay() -> void:
+	var rect: Rect2 = layout_info["overlay"]
+	for child in overlay_root.get_children():
+		if child is ColorRect and child.mouse_filter == Control.MOUSE_FILTER_STOP:
+			(child as ColorRect).size = layout_info["viewport"]
+		elif child is Panel and child.size.x == Adaptive.OVERLAY_SIZE.x:
+			(child as Panel).position = rect.position
+
+
+func _on_viewport_resized() -> void:
+	_apply_layout()
 
 
 func _show_toast(text: String, duration: float = 2.6) -> void:
@@ -506,12 +554,16 @@ func _unhandled_input(event: InputEvent) -> void:
 			_handle_tap(st.position)
 
 
-func _handle_tap(pos: Vector2) -> void:
+func _handle_tap(screen_pos: Vector2) -> void:
+	# Taps arrive in logical viewport coordinates; the world is authored in
+	# 360x640 coordinates and may be inset on tall phones or on the iPad rail.
+	var origin: Vector2 = layout_info.get("world_origin", Vector2.ZERO)
+	var pos: Vector2 = screen_pos - origin
 	if Layout.BENCH_RECT.has_point(pos):
 		open_bench_overlay()
 		return
 	var best_id := ""
-	var best_dist := 22.0
+	var best_dist := PICKUP_TAP_RADIUS
 	for f in Layout.FRAGMENTS:
 		if state.is_collected(f["id"]):
 			continue
@@ -537,19 +589,20 @@ func _begin_overlay() -> Panel:
 	overlay_open = true
 	overlay_root = Control.new()
 	overlay_root.position = Vector2.ZERO
-	overlay_root.size = Layout.BASE_SIZE
+	overlay_root.size = layout_info.get("viewport", Layout.BASE_SIZE)
 	ui_layer.add_child(overlay_root)
 
 	var dim := ColorRect.new()
 	dim.color = Color(0.01, 0.035, 0.055, 0.84)
 	dim.position = Vector2.ZERO
-	dim.size = Layout.BASE_SIZE
+	dim.size = layout_info.get("viewport", Layout.BASE_SIZE)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	overlay_root.add_child(dim)
 
 	var panel := Panel.new()
-	panel.position = Vector2(18, 30)
-	panel.size = Vector2(324, 580)
+	var rect: Rect2 = layout_info.get("overlay", Rect2(18, 30, 324, 580))
+	panel.position = rect.position
+	panel.size = rect.size
 	panel.add_theme_stylebox_override("panel", _stylebox(C_PANEL, C_BORDER, 1))
 	overlay_root.add_child(panel)
 	return panel

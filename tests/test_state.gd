@@ -3,6 +3,7 @@ extends SceneTree
 ## Exits 0 when every check passes, 1 otherwise.
 
 const Layout = preload("res://scripts/world_data.gd")
+const Adaptive = preload("res://scripts/adaptive_layout.gd")
 const StateScript = preload("res://scripts/game_state.gd")
 const TEST_SAVE := "user://low_tide_test_save.json"
 
@@ -36,6 +37,7 @@ func _feet_blocked(pos: Vector2) -> bool:
 func _initialize() -> void:
 	_cleanup()
 	_test_data_integrity()
+	_test_adaptive_layout()
 	_test_progression()
 	_test_save_load()
 	_test_forged_and_corrupt_saves()
@@ -47,6 +49,64 @@ func _initialize() -> void:
 	else:
 		printerr("%d FAILED, %d passed" % [failed, passed])
 		quit(1)
+
+
+func _inside(rect: Rect2, vp: Vector2) -> bool:
+	return rect.position.x >= 0.0 and rect.position.y >= 0.0 and rect.end.x <= vp.x + 0.01 and rect.end.y <= vp.y + 0.01
+
+
+func _test_adaptive_layout() -> void:
+	# Classic 9:16 base (desktop preview / old devices)
+	var base: Dictionary = Adaptive.compute(Vector2(360, 640))
+	check(base["mode"] == "column", "360x640 uses column layout")
+	check((base["world_origin"] as Vector2).is_equal_approx(Vector2.ZERO), "base world at origin")
+	check(base["bench"] == Rect2(8, 586, 344, 44), "base bench button rect preserved")
+	check((base["overlay"] as Rect2).is_equal_approx(Rect2(18, 30, 324, 580)), "base overlay centered")
+	check((base["settings"] as Rect2).size.y >= 40.0, "settings touch target >= 40 logical px")
+
+	# Modern tall iPhone (19.5:9 -> 360 x ~782 logical with expand)
+	var tall: Dictionary = Adaptive.compute(Vector2(360, 782))
+	check(tall["mode"] == "column", "tall phone uses column layout")
+	check(is_equal_approx((tall["world_origin"] as Vector2).y, 71.0), "tall phone centers world vertically")
+	check(_inside(tall["bench"], Vector2(360, 782)), "tall phone bench button inside viewport")
+	check((tall["bench"] as Rect2).size.y >= 44.0, "bench button is at least a 44px target")
+	check(_inside(tall["hint"], Vector2(360, 782)), "tall phone hint inside viewport")
+	check((tall["hint"] as Rect2).end.y <= (tall["bench"] as Rect2).position.y, "hint sits above bench button")
+	check(_inside(tall["overlay"], Vector2(360, 782)), "tall phone overlay inside viewport")
+	check(_inside(tall["top"], Vector2(360, 782)), "tall phone HUD panel inside viewport")
+	check((tall["toast"] as Rect2).position.y >= (tall["area"] as Rect2).end.y, "toast sits below area label")
+
+	# iPad portrait 4:3 (2064x2752 px -> 480x640 logical with expand)
+	var ipad: Dictionary = Adaptive.compute(Vector2(480, 640))
+	var ivp := Vector2(480, 640)
+	check(ipad["mode"] == "rail", "iPad uses side-rail layout")
+	check((ipad["world_origin"] as Vector2).is_equal_approx(Vector2.ZERO), "iPad world stays pixel-exact at left")
+	check((ipad["bench"] as Rect2).position.x >= 360.0, "iPad bench button lives in the right rail")
+	check(_inside(ipad["bench"], ivp), "iPad bench button inside viewport")
+	check(_inside(ipad["top"], ivp), "iPad HUD panel inside viewport")
+	check(_inside(ipad["area"], ivp), "iPad area label inside viewport")
+	check(_inside(ipad["hint"], ivp), "iPad hint inside viewport")
+	check(_inside(ipad["overlay"], ivp), "iPad overlay inside viewport")
+	check(is_equal_approx((ipad["overlay"] as Rect2).position.x, 78.0), "iPad overlay centered horizontally")
+	check(not (ipad["bench"] as Rect2).intersects(Rect2(0, 0, 360, 640)), "iPad rail controls never cover the world")
+	check((ipad["title_text"] as String).contains("\n"), "iPad rail uses stacked title")
+
+	# iPad 11-inch (1668x2388 -> ~447x640 logical): not wide enough for a rail,
+	# so it keeps the column layout with the world centered and HUD centered.
+	var ipad11: Dictionary = Adaptive.compute(Vector2(447, 640))
+	check(ipad11["mode"] == "column", "11-inch iPad uses centered column layout")
+	check(is_equal_approx((ipad11["world_origin"] as Vector2).x, 43.5), "11-inch iPad centers world horizontally")
+	check(_inside(ipad11["bench"], Vector2(447, 640)), "11-inch iPad bench inside viewport")
+	check(_inside(ipad11["top"], Vector2(447, 640)), "11-inch iPad HUD inside viewport")
+	check(_inside(ipad11["overlay"], Vector2(447, 640)), "11-inch iPad overlay inside viewport")
+	# A hypothetical narrow rail would still be forced to a usable width
+	var rail_min: Dictionary = Adaptive.compute(Vector2(470, 640))
+	check(rail_min["mode"] == "rail", "470px-wide tablet gets the rail")
+	check((rail_min["top"] as Rect2).size.x >= 96.0, "rail keeps a usable minimum width")
+
+	# Small phone fallback: never shrink below the authored 360x640 frame
+	var small: Dictionary = Adaptive.compute(Vector2(300, 500))
+	check((small["viewport"] as Vector2).is_equal_approx(Vector2(360, 640)), "layout never shrinks below base frame")
 
 
 func _test_data_integrity() -> void:

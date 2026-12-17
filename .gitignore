@@ -3,3 +3,6 @@ build/
 *.ipa
 *.apk
 .DS_Store
+store/shots/*.import
+shots-tall/
+shots-ipad/
