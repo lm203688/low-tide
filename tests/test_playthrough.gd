@@ -98,6 +98,11 @@ func _run() -> void:
 	check(not main.tide_rect.visible, "tide shader hidden on School Hill")
 	check(main.area_label.text == "SCHOOLHOUSE YARD", "hill area label shown")
 
+	# The schoolhouse door to the Chapel Vault is locked until all hill memories are done.
+	var gate_v: Dictionary = Layout.gates_for("school_hill")[1]
+	main._handle_tap(main.layout_info["world_origin"] + (gate_v["rect"] as Rect2).get_center())
+	check(main.state.district == "school_hill", "vault door locked before hill completion")
+
 	for f in Layout.fragments_for("school_hill"):
 		var ok2: bool = await _walk_to_fragment(f["id"])
 		check(ok2, "walked to and collected on hill: " + str(f["id"]))
@@ -124,7 +129,64 @@ func _run() -> void:
 	main._on_truth_done_pressed()
 	check(not main.overlay_open, "hill truth done closes overlay")
 
-	# Walk back down to the waterfront through the hill steps gate.
+	# Enter the Chapel Vault through the schoolhouse door once the hill is complete.
+	main._handle_tap(main.layout_info["world_origin"] + (gate_v["rect"] as Rect2).get_center())
+	check(main.state.district == "chapel_vault", "vault door enters Chapel Vault after hill completion")
+	check(main.fragment_nodes.size() == 9, "nine page nodes in the Chapel Vault")
+	check(main.pages_label.text == "PAGES 0 / 9", "vault HUD pages reset to district")
+	check(main.memories_label.text == "MEMORIES 0 / 3", "vault HUD memories reset to district")
+	check(main.bg.texture.resource_path.ends_with("background_chapel_vault.png"), "vault background swapped in")
+	check(main.area_label.text == "THE UNDERCROFT", "vault area label shown")
+	check(main.lantern_glow.visible, "lantern glow shown in the vault")
+	check(not main.tide_rect.visible, "tide shader hidden in the vault")
+	check(not main.fragment_nodes["window_name"].visible, "lantern-hidden page starts invisible")
+	check(not main.fragment_nodes["window_waterline"].visible, "centre hidden page starts invisible")
+	check(not main.fragment_nodes["window_boat"].visible, "right hidden page starts invisible")
+	main._handle_tap(main.layout_info["world_origin"] + Vector2(76, 278))
+	main.target_active = false
+	check(not main.state.is_collected("window_name"), "hidden page is not collected from across the vault")
+	check(not main.fragment_nodes["window_name"].visible, "walking target does not reveal a distant page")
+	main.player.position = Vector2(76, 320)
+	main._update_lantern()
+	check(main.fragment_nodes["window_name"].visible, "hidden page appears within lantern radius")
+	check(not main.fragment_nodes["window_boat"].visible, "distant hidden page stays dark")
+
+	for f in Layout.fragments_for("chapel_vault"):
+		if bool(f.get("hidden", false)):
+			main.player.position = (f["pos"] as Vector2) + Vector2(0, 46)
+			main.target_active = false
+			main._update_lantern()
+			check(main.fragment_nodes[f["id"]].visible, "lantern reveals " + str(f["id"]))
+		var ok3: bool = await _walk_to_fragment(f["id"])
+		check(ok3, "walked to and collected in vault: " + str(f["id"]))
+		if not ok3:
+			break
+	check(main.state.district_collect_count("chapel_vault") == 9, "all nine vault pages collected by walking")
+	check(main.fragment_nodes.is_empty(), "no vault page nodes remain")
+	check(main.state.collect_count() == 27, "twenty-seven pages collected overall")
+
+	main.open_bench_overlay()
+	check(main.overlay_kind == "bench", "vault bench overlay opens")
+	main._on_assemble_pressed("chapel_vigil")
+	check(main.state.is_assembled("chapel_vigil"), "vault memory assembled via UI handler")
+	main._on_memory_continue_pressed("chapel_vigil")
+	check(main.overlay_kind == "bench", "vault continue returns to bench")
+	main._on_assemble_pressed("water_below")
+	main._on_memory_continue_pressed("water_below")
+	main._on_assemble_pressed("door_from_below")
+	check(main.state.all_memories_assembled(), "three vault memories assembled")
+	main._on_memory_continue_pressed("door_from_below")
+	check(main.overlay_kind == "truth", "vault truth overlay opens")
+	check(main.state.is_truth_seen("chapel_vault"), "vault truth flag saved")
+	check(main.state.is_truth_seen("school_hill"), "hill truth flag preserved")
+	main._on_truth_done_pressed()
+	check(not main.overlay_open, "vault truth done closes overlay")
+
+	# Walk back up to School Hill, then down to the waterfront.
+	var vault_back: Dictionary = Layout.gate_for("chapel_vault")
+	main._handle_tap(main.layout_info["world_origin"] + (vault_back["rect"] as Rect2).get_center())
+	check(main.state.district == "school_hill", "vault stairs return to School Hill")
+	check(main.pages_label.text == "PAGES 9 / 9", "hill HUD restored")
 	var gate_h: Dictionary = Layout.gate_for("school_hill")
 	main._handle_tap(main.layout_info["world_origin"] + (gate_h["rect"] as Rect2).get_center())
 	check(main.state.district == "waterfront", "hill steps gate returns to waterfront")
@@ -132,6 +194,7 @@ func _run() -> void:
 	check(main.pages_label.text == "PAGES 9 / 9", "waterfront HUD restored")
 	check(main.bg.texture.resource_path.ends_with("background.png"), "waterfront background restored")
 	check(main.tide_rect.visible, "tide shader visible again on waterfront")
+	check(not main.lantern_glow.visible, "lantern glow hidden back on waterfront")
 
 	main.open_settings_overlay()
 	check(main.overlay_open and main.overlay_kind == "settings", "settings overlay opens")

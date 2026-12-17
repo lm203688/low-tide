@@ -37,7 +37,8 @@ var world_root: Node2D
 var player: Sprite2D
 var bg: Sprite2D
 var bench_world_label: Label
-var gate_world_label: Label
+var gate_world_labels: Array = []
+var lantern_glow: Sprite2D
 var tide_rect: ColorRect
 var tide_mat: ShaderMaterial
 var fragment_nodes: Dictionary = {}
@@ -80,6 +81,8 @@ func _ready() -> void:
 	_apply_settings()
 	if state.district == "school_hill":
 		_show_toast("School Hill. Gather the glowing pages.", 4.0)
+	elif state.district == "chapel_vault":
+		_show_toast("The Chapel Vault. Walk near the dark windows to find hidden pages.", 4.5)
 	else:
 		_show_toast("The tide is out. Gather the glowing pages.", 4.0)
 	if not get_viewport().size_changed.is_connected(_on_viewport_resized):
@@ -176,18 +179,17 @@ func _build_world() -> void:
 	bench_world_label.z_index = 2
 	world_root.add_child(bench_world_label)
 
-	gate_world_label = Label.new()
-	gate_world_label.text = "SCHOOL HILL"
-	gate_world_label.position = Vector2(16, 242)
-	gate_world_label.size = Vector2(120, 14)
-	gate_world_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	gate_world_label.add_theme_font_size_override("font_size", 8)
-	gate_world_label.add_theme_color_override("font_color", C_TEAL)
-	gate_world_label.add_theme_color_override("font_outline_color", Color(0.02, 0.05, 0.08, 0.95))
-	gate_world_label.add_theme_constant_override("outline_size", 2)
-	gate_world_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	gate_world_label.z_index = 2
-	world_root.add_child(gate_world_label)
+	lantern_glow = Sprite2D.new()
+	lantern_glow.texture = load("res://assets/glow.png")
+	lantern_glow.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	var lmat := CanvasItemMaterial.new()
+	lmat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	lantern_glow.material = lmat
+	lantern_glow.modulate = Color(1.0, 0.88, 0.62, 0.5)
+	lantern_glow.scale = Vector2(1.7, 1.7)
+	lantern_glow.z_index = 3
+	lantern_glow.visible = false
+	world_root.add_child(lantern_glow)
 
 	player = Sprite2D.new()
 	player.texture = load("res://assets/player.png")
@@ -210,20 +212,34 @@ func _apply_district_visuals() -> void:
 		var bl: Vector2 = d["bench_label_pos"]
 		bench_world_label.position = bl
 		bench_world_label.size = Vector2(120, 14)
-	if gate_world_label != null:
-		var gate: Dictionary = d.get("gate", {})
-		if gate.is_empty():
-			gate_world_label.visible = false
-		else:
-			gate_world_label.visible = true
-			gate_world_label.text = str(gate.get("label", ""))
-			var gl: Vector2 = gate.get("label_pos", Vector2(120, 14))
-			gate_world_label.position = gl
-			gate_world_label.size = Vector2(120, 14)
+	for lbl in gate_world_labels:
+		if lbl != null and is_instance_valid(lbl):
+			lbl.queue_free()
+	gate_world_labels.clear()
+	for gate in Layout.gates_for(state.district):
+		var glbl := Label.new()
+		glbl.text = str(gate.get("label", ""))
+		glbl.position = gate.get("label_pos", Vector2(120, 14))
+		glbl.size = Vector2(120, 14)
+		glbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		glbl.add_theme_font_size_override("font_size", 8)
+		glbl.add_theme_color_override("font_color", C_TEAL)
+		glbl.add_theme_color_override("font_outline_color", Color(0.02, 0.05, 0.08, 0.95))
+		glbl.add_theme_constant_override("outline_size", 2)
+		glbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		glbl.z_index = 2
+		world_root.add_child(glbl)
+		gate_world_labels.append(glbl)
+	if lantern_glow != null:
+		lantern_glow.visible = Layout.lantern_radius(state.district) > 0.0
+	if wave_player != null:
+		wave_player.pitch_scale = float(d.get("ambient_pitch", 1.0))
 	if player != null:
 		player.position = d["player_start"]
 		facing = 1
 		target_active = false
+	if lantern_glow != null and player != null:
+		lantern_glow.position = player.position + Vector2(0, -4)
 
 
 func _make_fragment_node(f: Dictionary) -> Node2D:
@@ -263,6 +279,7 @@ func refresh_from_state() -> void:
 		if not state.is_collected(f["id"]):
 			fragment_nodes[f["id"]] = _make_fragment_node(f)
 	_remove_collected_dupes()
+	_update_lantern()
 	refresh_hud()
 	_update_hint()
 	_update_area_label()
@@ -295,6 +312,8 @@ func _update_hint() -> void:
 	if found == 0:
 		if d == "school_hill":
 			hint_label.text = "Tap the schoolyard to walk. Glowing pages are waiting on the hill."
+		elif d == "chapel_vault":
+			hint_label.text = "Tap the chapel floor to walk. Some pages only show by lantern light."
 		else:
 			hint_label.text = "Tap the street to walk. Glowing pages are waiting."
 	elif found < total:
@@ -340,6 +359,7 @@ func _move_player(delta: Vector2) -> void:
 func _process(delta: float) -> void:
 	world_time += delta
 	_animate_world()
+	_update_lantern()
 	if overlay_open:
 		_update_player_frame(false, delta)
 		return
@@ -374,6 +394,7 @@ func _process(delta: float) -> void:
 	_update_player_frame(is_moving, delta)
 	_check_pickup()
 	_update_area_label()
+	_update_lantern()
 
 
 func _update_player_frame(is_moving: bool, delta: float) -> void:
@@ -411,10 +432,40 @@ func _animate_world() -> void:
 				page.position.y = -2.0 + sin(world_time * 1.7 + phase) * 1.2
 
 
+func _lantern_radius() -> float:
+	return Layout.lantern_radius(state.district)
+
+
+func _update_lantern() -> void:
+	if player == null:
+		return
+	var r: float = _lantern_radius()
+	if lantern_glow != null:
+		lantern_glow.visible = r > 0.0
+		if r > 0.0:
+			lantern_glow.position = player.position + Vector2(0, -4)
+			var a: float = 0.5
+			if not reduce_motion:
+				a = 0.46 + 0.06 * sin(world_time * 3.1)
+			lantern_glow.modulate = Color(1.0, 0.88, 0.62, a)
+	if r <= 0.0:
+		return
+	for id in fragment_nodes.keys():
+		var node: Node2D = fragment_nodes[id]
+		if node == null or not is_instance_valid(node) or node.is_queued_for_deletion():
+			continue
+		var f: Dictionary = state.fragment_by_id(id)
+		if f.is_empty() or not bool(f.get("hidden", false)):
+			continue
+		node.visible = player.position.distance_to(f["pos"]) <= r
+
+
 func _check_pickup() -> void:
 	for f in Layout.fragments_for(state.district):
 		var id: String = f["id"]
 		if state.is_collected(id):
+			continue
+		if bool(f.get("hidden", false)) and player.position.distance_to(f["pos"]) > _lantern_radius():
 			continue
 		if player.position.distance_to(f["pos"]) < PICKUP_DISTANCE:
 			_collect_fragment(id)
@@ -618,10 +669,10 @@ func _handle_tap(screen_pos: Vector2) -> void:
 	var origin: Vector2 = layout_info.get("world_origin", Vector2.ZERO)
 	var pos: Vector2 = screen_pos - origin
 	var d: Dictionary = Layout.district_by_id(state.district)
-	var gate: Dictionary = d.get("gate", {})
-	if not gate.is_empty() and (gate["rect"] as Rect2).has_point(pos):
-		_try_gate(gate)
-		return
+	for gate in Layout.gates_for(state.district):
+		if (gate["rect"] as Rect2).has_point(pos):
+			_try_gate(gate)
+			return
 	if (d["bench_rect"] as Rect2).has_point(pos):
 		open_bench_overlay()
 		return
@@ -630,6 +681,8 @@ func _handle_tap(screen_pos: Vector2) -> void:
 	var best_dist := PICKUP_TAP_RADIUS
 	for f in frags:
 		if state.is_collected(f["id"]):
+			continue
+		if bool(f.get("hidden", false)) and player.position.distance_to(f["pos"]) > _lantern_radius():
 			continue
 		var dist: float = pos.distance_to(f["pos"])
 		if dist < best_dist:
@@ -647,8 +700,7 @@ func _handle_tap(screen_pos: Vector2) -> void:
 
 
 func _try_gate(gate: Dictionary) -> void:
-	var req: String = str(gate.get("requires", ""))
-	if req != "" and not state.is_assembled(req):
+	if not state.gate_allows(gate):
 		_show_toast(str(gate.get("locked_toast", "The way is shut.")), 3.0)
 		return
 	var target: String = str(gate.get("target", ""))
@@ -662,7 +714,9 @@ func _enter_district(target: String) -> bool:
 	_apply_district_visuals()
 	refresh_from_state()
 	if target == "school_hill":
-		_show_toast("School Hill. Nine more pages are waiting.", 3.0)
+		_show_toast("School Hill.", 3.0)
+	elif target == "chapel_vault":
+		_show_toast("The Chapel Vault. Walk near the dark windows to find hidden pages.", 3.5)
 	else:
 		_show_toast("Back on the Marrow Bay waterfront.", 3.0)
 	return true
@@ -897,10 +951,19 @@ func open_truth_overlay() -> void:
 	var truth: Dictionary = Layout.truth_for(d)
 	_panel_title(panel, "TRUTH RECOVERED", truth["title"])
 
-	var body := _make_label(truth["body"], 10, Color("e8e2cf"))
+	var tlen: int = str(truth["body"]).length()
+	var body_size: int = 10
+	var body_spacing: int = 4
+	if tlen > 1050:
+		body_size = 8
+		body_spacing = 3
+	elif tlen > 880:
+		body_size = 9
+		body_spacing = 3
+	var body := _make_label(truth["body"], body_size, Color("e8e2cf"))
 	body.position = Vector2(22, 74)
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.add_theme_constant_override("line_spacing", 4)
+	body.add_theme_constant_override("line_spacing", body_spacing)
 	body.custom_minimum_size = Vector2(280, 0)
 	panel.add_child(body)
 	body.size = Vector2(280, 360)
@@ -917,7 +980,12 @@ func open_truth_overlay() -> void:
 	var done := Button.new()
 	done.position = Vector2(12, 500)
 	done.size = Vector2(300, 38)
-	done.text = "SLICE COMPLETE" if d == "waterfront" else "HILL COMPLETE"
+	if d == "waterfront":
+		done.text = "SLICE COMPLETE"
+	elif d == "school_hill":
+		done.text = "HILL COMPLETE"
+	else:
+		done.text = "CHAPTER COMPLETE"
 	_style_button(done, 10)
 	done.pressed.connect(_on_truth_done_pressed)
 	panel.add_child(done)

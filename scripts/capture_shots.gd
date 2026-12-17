@@ -88,6 +88,33 @@ func _capture() -> void:
 	main.open_truth_overlay()
 	await create_timer(0.25).timeout
 	await _snap("07-hill-truth.png")
+	main._close_overlay()
+
+	# District 3: The Chapel Vault (lantern-hidden pages in the dark windows).
+	main._enter_district("chapel_vault")
+	await create_timer(0.3).timeout
+	await _snap("08-chapel-vault.png")
+
+	# Lantern light reveals the page by the left dark window.
+	main.player.position = Vector2(104, 312)
+	main._update_lantern()
+	if main.toast_tween != null and main.toast_tween.is_valid():
+		main.toast_tween.kill()
+	main.toast_label.modulate.a = 0.0
+	await create_timer(0.3).timeout
+	await _snap("09-chapel-lantern.png")
+
+	# Chapter final truth once all three vault memories are assembled.
+	for f in Layout.fragments_for("chapel_vault"):
+		main.state.collect(f["id"])
+	for m in Layout.memories_for("chapel_vault"):
+		main.state.assemble(m["id"])
+	main.state.mark_truth_seen("chapel_vault")
+	main.state.save()
+	main.refresh_from_state()
+	main.open_truth_overlay()
+	await create_timer(0.25).timeout
+	await _snap("10-chapel-truth.png")
 
 	var cap := "user://low_tide_capture_save.json"
 	if FileAccess.file_exists(cap):

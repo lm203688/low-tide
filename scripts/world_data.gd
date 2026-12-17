@@ -9,7 +9,7 @@ const BASE_SIZE := Vector2(360, 640)
 
 # ---------------------------------------------------------------- districts
 
-const DISTRICT_ORDER := ["waterfront", "school_hill"]
+const DISTRICT_ORDER := ["waterfront", "school_hill", "chapel_vault"]
 
 const DISTRICTS := {
 	"waterfront": {
@@ -31,14 +31,18 @@ const DISTRICTS := {
 			{"name": "CHAPEL ROW", "rect": Rect2(178, 0, 182, 356)},
 		],
 		"area_default": "HARBOR LANE",
-		"gate": {
-			"rect": Rect2(42, 252, 48, 72),
-			"target": "school_hill",
-			"requires": "school_bell",
-			"label": "SCHOOL HILL",
-			"label_pos": Vector2(16, 242),
-			"locked_toast": "The school door is shut. Assemble The School Bell first.",
-		},
+		"lantern_radius": 0.0,
+		"ambient_pitch": 1.0,
+		"gates": [
+			{
+				"rect": Rect2(42, 252, 48, 72),
+				"target": "school_hill",
+				"requires": "school_bell",
+				"label": "SCHOOL HILL",
+				"label_pos": Vector2(16, 242),
+				"locked_toast": "The school door is shut. Assemble The School Bell first.",
+			},
+		],
 		"complete_toast": "The school door on School Road is open now.",
 		"truth_toast": "The school door on School Road is open now.",
 		"hint_after_truth": "The truth is recovered. The school door on School Road is open.",
@@ -60,17 +64,63 @@ const DISTRICTS := {
 			{"name": "SCHOOLHOUSE YARD", "rect": Rect2(0, 236, 360, 352)},
 		],
 		"area_default": "SCHOOLHOUSE YARD",
-		"gate": {
-			"rect": Rect2(20, 496, 52, 66),
-			"target": "waterfront",
-			"requires": "",
-			"label": "TO WATERFRONT",
-			"label_pos": Vector2(2, 482),
-			"locked_toast": "",
-		},
+		"lantern_radius": 0.0,
+		"ambient_pitch": 0.85,
+		"gates": [
+			{
+				"rect": Rect2(20, 496, 52, 66),
+				"target": "waterfront",
+				"requires": "",
+				"label": "TO WATERFRONT",
+				"label_pos": Vector2(2, 482),
+				"locked_toast": "",
+			},
+			{
+				"rect": Rect2(150, 190, 60, 56),
+				"target": "chapel_vault",
+				"requires": "",
+				"requires_district": "school_hill",
+				"label": "CHAPEL VAULT",
+				"label_pos": Vector2(120, 174),
+				"locked_toast": "The schoolhouse door is barred. Recover all three memories on the hill first.",
+			},
+		],
 		"complete_toast": "The hill remembers.",
-		"truth_toast": "The hill remembers. The waterfront is waiting below.",
-		"hint_after_truth": "The hill's truth is recovered. Tap the Memory Bench to read it again.",
+		"truth_toast": "The hill remembers. A door beneath the schoolhouse is unlatched.",
+		"hint_after_truth": "The hill's truth is recovered. The schoolhouse door leads down to the Chapel Vault.",
+	},
+	"chapel_vault": {
+		"name": "The Chapel Vault",
+		"short": "Chapel Vault",
+		"kicker": "CHAPEL VAULT // ASSEMBLY",
+		"background": "res://assets/background_chapel_vault.png",
+		"walk_rect": Rect2(20, 252, 320, 336), # y: 252..588
+		"player_start": Vector2(180, 360),
+		"bench_rect": Rect2(144, 518, 76, 58),
+		"bench_label_pos": Vector2(126, 504),
+		"obstacles": [
+			Rect2(24, 430, 72, 56),     # left pew
+			Rect2(264, 430, 72, 56),    # right pew
+		],
+		"lanes": [
+			{"name": "THE UNDERCROFT", "rect": Rect2(0, 252, 360, 336)},
+		],
+		"area_default": "THE UNDERCROFT",
+		"lantern_radius": 64.0,
+		"ambient_pitch": 0.7,
+		"gates": [
+			{
+				"rect": Rect2(292, 500, 44, 62),
+				"target": "school_hill",
+				"requires": "",
+				"label": "TO SCHOOL HILL",
+				"label_pos": Vector2(236, 486),
+				"locked_toast": "",
+			},
+		],
+		"complete_toast": "The vault has given up its names.",
+		"truth_toast": "The ninth name was always yours.",
+		"hint_after_truth": "The chapter's truth is recovered. Tap the Memory Bench to read it again.",
 	},
 }
 
@@ -232,6 +282,82 @@ const FRAGMENTS := [
 		"pos": Vector2(264, 500),
 		"clue": "The desk at the back of the schoolroom is smaller than the others. Inside the lid, a name is carved: yours.",
 	},
+	# ---------- District 3: The Chapel Vault ----------
+	{
+		"id": "wax_candle",
+		"district": "chapel_vault",
+		"title": "Votive Candle",
+		"area": "The Undercroft",
+		"pos": Vector2(60, 360),
+		"clue": "A candle burned down to its base before the altar. It was lit at 03:12 and never relit.",
+	},
+	{
+		"id": "hymn_book",
+		"district": "chapel_vault",
+		"title": "Torn Hymn Book",
+		"area": "The Undercroft",
+		"pos": Vector2(300, 360),
+		"clue": "The page with the last verse is torn out. In the margin: 'Sing it when the water reaches the steps.'",
+	},
+	{
+		"id": "chapel_register",
+		"district": "chapel_vault",
+		"title": "Chapel Register",
+		"area": "The Undercroft",
+		"pos": Vector2(180, 330),
+		"clue": "Nine names are entered under 'Vigil, Night of the Tide'. The ninth is written in a different hand - yours.",
+	},
+	{
+		"id": "window_name",
+		"district": "chapel_vault",
+		"title": "Name in the Glass",
+		"area": "The Undercroft",
+		"pos": Vector2(76, 278),
+		"hidden": true,
+		"clue": "One pane of the left window carries a name scratched into the glass: the bell ringer's. It only shows by lantern light.",
+	},
+	{
+		"id": "window_waterline",
+		"district": "chapel_vault",
+		"title": "Waterline Etching",
+		"area": "The Undercroft",
+		"pos": Vector2(180, 274),
+		"hidden": true,
+		"clue": "A line etched across the centre window marks how high the water rose inside the chapel. It stops exactly at the altar step.",
+	},
+	{
+		"id": "window_boat",
+		"district": "chapel_vault",
+		"title": "Glass Boat",
+		"area": "The Undercroft",
+		"pos": Vector2(284, 278),
+		"hidden": true,
+		"clue": "The right window shows a ferry among drowned roofs. A tiny figure stands at the stern, looking up the hill.",
+	},
+	{
+		"id": "brass_key",
+		"district": "chapel_vault",
+		"title": "Undercroft Key",
+		"area": "The Undercroft",
+		"pos": Vector2(40, 512),
+		"clue": "A brass key labelled 'UNDERCROFT'. The door it fits is the one beneath the altar.",
+	},
+	{
+		"id": "ring_box",
+		"district": "chapel_vault",
+		"title": "Empty Ring Box",
+		"area": "The Undercroft",
+		"pos": Vector2(180, 430),
+		"clue": "A small box on the front pew, velvet worn where a ring used to sit. Inside the lid: 'For the one who stayed.'",
+	},
+	{
+		"id": "tide_chart",
+		"district": "chapel_vault",
+		"title": "Tide Chart",
+		"area": "The Undercroft",
+		"pos": Vector2(252, 512),
+		"clue": "A hand-drawn chart of Marrow Bay over nine nights. On the ninth night, someone added: 'The door is opening from below.'",
+	},
 ]
 
 # ---------------------------------------------------------------- memories
@@ -279,6 +405,27 @@ const MEMORIES := [
 		"fragments": ["rope_end", "rooftop_kite", "missing_shoe"],
 		"text": "The rope was cut from inside the tower. A kite string ran from the clapper to the belfry rail - a child's trick to muffle the bell. The ferryman's note said he rang it from the pier, but the tower bell is the one the town remembers. The ninth desk, the ninth name, the ninth volunteer: the bell ringer was you.",
 	},
+	{
+		"id": "chapel_vigil",
+		"district": "chapel_vault",
+		"title": "VII. The Chapel Vigil",
+		"fragments": ["wax_candle", "hymn_book", "chapel_register"],
+		"text": "The vigil candle was lit at 03:12 and burned until dawn. The torn hymn book keeps the verse the town sang while the water climbed: 'Sing it when the water reaches the steps.' In the chapel register, under 'Vigil, Night of the Tide', nine names are written. The ninth is in a different hand - yours.",
+	},
+	{
+		"id": "water_below",
+		"district": "chapel_vault",
+		"title": "VIII. The Water Below",
+		"fragments": ["window_name", "window_waterline", "window_boat"],
+		"text": "By lantern light the stained glass gives up what daylight hides. A name is scratched into the left pane - the bell ringer's. A waterline is etched across the centre pane and stops exactly at the altar step. The right pane shows a ferry among drowned roofs, one small figure at the stern, looking up the hill.",
+	},
+	{
+		"id": "door_from_below",
+		"district": "chapel_vault",
+		"title": "IX. The Door Below",
+		"fragments": ["brass_key", "ring_box", "tide_chart"],
+		"text": "The brass key is cut for the undercroft door beneath the altar. On the front pew an empty ring box is inscribed 'For the one who stayed.' The tide chart records nine nights of water, and on the ninth someone added: 'The door is opening from below.' The plaque on the key reads: to open it, the tenth candle must be lit.",
+	},
 ]
 
 const TRUTH := {
@@ -289,6 +436,11 @@ const TRUTH := {
 const SCHOOL_TRUTH := {
 	"title": "The Ninth Name",
 	"body": "The roll was read on the hill while the water climbed Harbor Lane. Nine names answered; eight climbed the steps toward the chapel and the upper landing.\n\nThe ninth stayed to ring the bell. You tied a kite string to the clapper so it would not ring too soon, then cut the rope from inside the tower when the last child was through the gate. The teacher drew a line through your name so no one would come back for you.\n\nAt 03:20 the ferryman looked for you from the pier. You were already below, holding the door the town had sworn to keep shut.\n\nMarrow Bay called the tide to keep the hidden ones down. That night, the hidden one was you.\n\nBut the pages are surfacing again. The ninth name is not a warning. It is an invitation to come up.",
+}
+
+const VAULT_TRUTH := {
+	"title": "The Invitation",
+	"body": "Beneath the chapel, under the altar, the undercroft door has been closed for a generation. The nine who stayed below were not prisoners. They were a seal - nine names that remembered how to hold the water down, and one of them was yours.\n\nThe chapel register does not lie. You lit the vigil candle, you sang the last verse, and when the ferry's lamp passed the drowned roofs you stayed behind the door the town had sworn to keep shut. The glass remembers your name even where the paper was rubbed away.\n\nNine nights is how long the seal holds. On the ninth, the door opens from below, and the tide chart shows the water already climbing the altar steps. The town will call it another flood. It is not a flood. It is the door asking to be answered.\n\nThe pages did not wash up to warn you. They were sent up one at a time, by the ones still below, so the last name would come down and open what they could not.\n\nThe lantern is lit and the tenth candle waits. The invitation is not to drown. It is to remember who you were, and to decide whether the door stays shut.",
 }
 
 # ---------------------------------------------------------------- helpers
@@ -320,6 +472,8 @@ static func memories_for(district_id: String) -> Array:
 static func truth_for(district_id: String) -> Dictionary:
 	if district_id == "school_hill":
 		return SCHOOL_TRUTH
+	if district_id == "chapel_vault":
+		return VAULT_TRUTH
 	return TRUTH
 
 
@@ -331,5 +485,16 @@ static func area_name(district_id: String, pos: Vector2) -> String:
 	return str(d["area_default"])
 
 
+static func gates_for(district_id: String) -> Array:
+	return district_by_id(district_id).get("gates", [])
+
+
 static func gate_for(district_id: String) -> Dictionary:
-	return district_by_id(district_id).get("gate", {})
+	var gs: Array = gates_for(district_id)
+	if gs.is_empty():
+		return {}
+	return gs[0]
+
+
+static func lantern_radius(district_id: String) -> float:
+	return float(district_by_id(district_id).get("lantern_radius", 0.0))

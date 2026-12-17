@@ -6,13 +6,14 @@ extends RefCounted
 
 const Layout = preload("res://scripts/world_data.gd")
 const DEFAULT_SAVE_PATH := "user://low_tide_save.json"
-const SAVE_VERSION := 2
+const SAVE_VERSION := 3
 
 var save_path := DEFAULT_SAVE_PATH
 var collected: Dictionary = {}
 var assembled: Dictionary = {}
 var truth_seen := false
 var hill_truth_seen := false
+var chapel_truth_seen := false
 var district := "waterfront"
 var settings := {"sound": true, "reduce_motion": false}
 
@@ -151,16 +152,25 @@ func district_all_assembled(d: String) -> bool:
 
 # ---------------------------------------------------------------- districts
 
+func gate_allows(gate: Dictionary) -> bool:
+	var rd: String = str(gate.get("requires_district", ""))
+	if rd != "" and not district_all_assembled(rd):
+		return false
+	var req: String = str(gate.get("requires", ""))
+	if req != "" and not is_assembled(req):
+		return false
+	return true
+
+
 func gate_unlocked(target: String) -> bool:
+	# Check the earliest gate (in chapter order) that leads into `target`, so a
+	# return gate from a later district cannot make an earlier gated entry look open.
 	if target == "waterfront":
 		return true
-	for did in Layout.DISTRICTS.keys():
-		var g: Dictionary = Layout.gate_for(did)
-		if str(g.get("target", "")) == target:
-			var req: String = str(g.get("requires", ""))
-			if req == "":
-				return true
-			return is_assembled(req)
+	for did in Layout.DISTRICT_ORDER:
+		for g in Layout.gates_for(did):
+			if str(g.get("target", "")) == target:
+				return gate_allows(g)
 	return false
 
 
@@ -175,13 +185,19 @@ func enter_district(target: String) -> bool:
 
 func is_truth_seen(d: String = "") -> bool:
 	var dd: String = district if d == "" else d
-	return hill_truth_seen if dd == "school_hill" else truth_seen
+	if dd == "school_hill":
+		return hill_truth_seen
+	if dd == "chapel_vault":
+		return chapel_truth_seen
+	return truth_seen
 
 
 func mark_truth_seen(d: String = "") -> void:
 	var dd: String = district if d == "" else d
 	if dd == "school_hill":
 		hill_truth_seen = true
+	elif dd == "chapel_vault":
+		chapel_truth_seen = true
 	else:
 		truth_seen = true
 
@@ -199,6 +215,7 @@ func to_dict() -> Dictionary:
 		"assembled": assembled.keys(),
 		"truth_seen": truth_seen,
 		"hill_truth_seen": hill_truth_seen,
+		"chapel_truth_seen": chapel_truth_seen,
 		"settings": settings.duplicate(),
 	}
 
@@ -236,6 +253,7 @@ func load_save() -> bool:
 				assembled[str(mid)] = true
 	truth_seen = bool(data.get("truth_seen", false))
 	hill_truth_seen = bool(data.get("hill_truth_seen", false))
+	chapel_truth_seen = bool(data.get("chapel_truth_seen", false))
 	# v1 saves (the 1.0 slice) have no "district" key -> open at the waterfront.
 	var saved_district := str(data.get("district", "waterfront"))
 	district = "waterfront"
@@ -254,6 +272,7 @@ func reset() -> void:
 	assembled = {}
 	truth_seen = false
 	hill_truth_seen = false
+	chapel_truth_seen = false
 	district = "waterfront"
 	settings = {"sound": true, "reduce_motion": false}
 	save()

@@ -36,16 +36,16 @@
 - **Engine:** Godot 4.8, GL Compatibility renderer, `canvas_items` stretch, `expand` aspect with adaptive layout (`scripts/adaptive_layout.gd`): column on phones (9:16 to 19.5:9) and a right control rail on iPad 13", centered pixel-exact margins on iPad 11"/mini.
 - **Data/logic:** `scripts/world_data.gd` (fragments, memories, truth, walk rect, obstacles, player start, bench rect) and `scripts/game_state.gd` (progression, recipe validation, save/load, settings). Both are engine-node-free and unit-testable.
 - **Presentation:** `scripts/main.gd` builds world + UI in code; `scenes/Main.tscn` is a single root node. `shaders/tide.gdshader` animates sea glints on the horizon strip.
-- **Save:** `user://low_tide_save.json` (v2) — collected page ids, assembled memory ids, current district, per-district truth flags, settings. Loads re-validate recipes so a hand-edited save cannot claim an unearned memory, and a locked district falls back to the waterfront; v1 (1.0 slice) saves load on the waterfront with progress intact. Capture/screenshot runs isolate the save path.
-- **Tests:** `tests/test_state.gd` (428 checks: data integrity, adaptive layout, progression, district gate, save round-trip, v1 migration, forged/corrupt save, reset) and `tests/test_playthrough.gd` (65 checks: drives the real scene end-to-end by tapping positions, walking, collecting all 9 waterfront pages, assembling 3 memories, opening truth/settings overlays, tapping the bench, entering School Hill through the gate, collecting and assembling all 9 hill pages / 3 hill memories, opening the hill truth, and returning to the waterfront).
-- **CI lane (`.github/workflows/ci.yml`):** Linux headless import + unit tests + playthrough + Xvfb screenshot capture at three sizes (phone 9:16, tall iPhone 19.5:9, iPad 13"), uploading 7 PNGs per layout. iOS export/signing runs in `lm203688/followdeck-ios` workflows.
+- **Save:** `user://low_tide_save.json` (v3) — collected page ids, assembled memory ids, current district, per-district truth flags (waterfront / hill / vault), settings. Loads re-validate recipes so a hand-edited save cannot claim an unearned memory, and a locked district falls back to the waterfront; v1 (1.0 slice) and v2 saves load with progress intact. Capture/screenshot runs isolate the save path.
+- **Tests:** `tests/test_state.gd` (626 checks: data integrity across 3 districts, adaptive layout, progression, gate rules, save round-trip, v1/v2 migration, forged/corrupt save, reset) and `tests/test_playthrough.gd` (107 checks: drives the real scene end-to-end through all 3 districts — locked gates, walking and collecting all 27 pages (including lantern-hidden pages in the Chapel Vault), assembling 9 memories, opening all truths/settings overlays, tapping the bench, and returning to the waterfront).
+- **CI lane (`.github/workflows/ci.yml`):** Linux headless import + unit tests + playthrough + Xvfb screenshot capture at three sizes (phone 9:16, tall iPhone 19.5:9, iPad 13"), uploading 10 PNGs per layout. iOS export/signing runs in `lm203688/followdeck-ios` workflows.
 
 ## Scope & roadmap
 | Milestone | What | Exit criterion |
 |---|---|---|
 | **M0 — Slice (done)** | One street, 9 pages, 3 memories, truth, save/settings, tests, screenshots | `test_state` + `test_playthrough` pass; 4 clean screenshots |
 | **M1 — Touch & layout (done 2026-12-17)** | Adaptive `expand` layout: column on tall iPhones, right control rail on iPad 13", centered margins on iPad 11"/mini; 40-logical-px Settings target; page tap radius 28; verified with phone + iPad captures | Layout rects unit-tested, tap mapping tested, captures verified; 2nd district drafted below |
-| **M2 — Chapter 1 content (in progress; District 2 done 2026-12-17)** | 3 districts, 27 pages, 9 memories, full truth, more ambient audio, accessibility (dynamic text/VoiceOver basics). Done: District 2 "School Hill" — 18 pages / 6 memories total, gated transition, v2 save migration, 428 unit + 65 integration checks, 3-layout captures. Todo: District 3 (to reach 27/9), lantern-window mechanic, ambient audio, accessibility pass | 25–30 min playthrough; 3 memory arcs + finale; store screenshots ready (target 1.1) |
+| **M2 — Chapter 1 content (done 2026-12-17; accessibility pass still todo)** | 3 districts (Waterfront, School Hill, Chapel Vault), 27 pages, 9 memories, 3 district truths + chapter finale *The Invitation*, lantern-window mechanic, per-district wave ambience pitch, v3 saves with v1/v2 migration, 626 unit + 107 integration checks, 10 captures at 3 layouts. Todo: accessibility (dynamic text/VoiceOver basics), 1.1 store screenshots/binary | 27 pages / 9 memories playable end-to-end; CI green on all three layouts |
 | **M3 — Ship (submitted 2026-12-17)** | Godot iOS export, signing, ASC record/metadata/screenshots/$3.99/age rating/privacy/174-territory availability (mainland China off), review submission | Build 1 VALID + attached; submitted `WAITING_FOR_REVIEW`; live TestFlight/real-device run still to do |
 
 ## Chapter 1 expansion — District 2: School Hill (M2, implemented 2026-12-17)
@@ -57,7 +57,18 @@ Built for the 1.1 content update (keeps the 1.0 slice intact while review is pen
 - **9 memory pages:** Attendance Ledger, Bell Rope End, Chalk Map, Teacher's Coat, Fire Drill Slip, Rooftop Kite, Evac Whistle, Missing Shoe, The Ninth Desk.
 - **3 memories:** IV. *The Roll Call* · V. *The Evacuation* · VI. *The Bell Ringer's Name* — resolving who rang the bell and why the ninth name was rubbed out.
 - **Light mechanic (new):** the player's lantern circle brightens dark windows; pages inside dark windows only appear when walked past with the lantern. Reduce Motion keeps the light static.
-- **Status:** 18 pages / 6 memories in-game; playthrough test walks both districts and returns; v1 save migration tested; 7 captures at phone 9:16, tall iPhone 19.5:9 and iPad 13" verified (05-school-hill, 06-hill-bench, 07-hill-truth). Remaining for full M2 exit: District 3 to reach 27 pages / 9 memories, lantern mechanic, accessibility pass.
+- **Status:** implemented; 9 pages / 3 memories in-game (18/6 before District 3); playthrough test walks both later districts and returns; v1/v2 save migration tested; 10 captures at phone 9:16, tall iPhone 19.5:9 and iPad 13" verified (01–04 waterfront, 05–07 School Hill, 08–10 Chapel Vault).
+
+## Chapter 1 expansion — District 3: The Chapel Vault (M2, implemented 2026-12-17)
+
+Completes Chapter 1 at 27 pages / 9 memories.
+
+- **Entry:** School Hill's center schoolhouse door (top of the hill screen) opens once all three hill memories are assembled (*requires_district: school_hill*). The chapel vault's lower-right stairs return to School Hill.
+- **Space:** a single 360x640 flooded undercroft (`assets/background_chapel_vault.png`): three dark stained-glass lancet windows along the top wall, altar beneath the centre window, stone-flag floor with shallow pools, two side pews (obstacles), Memory Bench bottom-centre and stairs back up.
+- **9 memory pages:** visible — Votive Candle, Torn Hymn Book, Chapel Register, Undercroft Key, Empty Ring Box, Tide Chart; **lantern-hidden** (inside the dark windows, `hidden: true`) — Name in the Glass, Waterline Etching, Glass Boat.
+- **3 memories:** VII. *The Chapel Vigil* · VIII. *The Water Below* · IX. *The Door Below*; chapter truth *The Invitation* (long body auto-shrinks to fit the truth panel).
+- **Lantern mechanic:** districts with `lantern_radius > 0` show an additive glow around the player (gentle flicker; static under Reduce Motion). Hidden fragments are invisible, untappable and uncollectable outside the 64 px lantern radius and reveal instantly within it.
+- **Status:** implemented and covered by unit + playthrough tests and captures 08–10; accessibility pass and 1.1 packaging remain.
 
 ## Risks & mitigations
 - **Art content volume** → procedural generator + strict palette; every new prop is a function in `gen_assets.py`.

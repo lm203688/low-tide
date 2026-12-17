@@ -516,6 +516,159 @@ def make_school_hill_background():
     img.save(os.path.join(ASSETS, "background_school_hill.png"))
 
 
+def make_chapel_vault_background():
+    """District 3: The Chapel Vault - flooded undercroft with dark stained-glass windows."""
+    rng = random.Random(2033)
+    img = Image.new("RGBA", (W, H), (7, 16, 25, 255))
+    d = ImageDraw.Draw(img)
+
+    # ---------- vault wall (y 0..252) ----------
+    wall_base = (11, 24, 34)
+    d.rectangle([0, 0, W, 252], fill=wall_base + (255,))
+    for row, y in enumerate(range(8, 252, 16)):
+        x = -rng.randint(0, 18)
+        while x < W:
+            bw = rng.randint(22, 34)
+            c = lerp((10, 22, 32), (24, 44, 56), rng.random() * 0.75)
+            d.rectangle([x + 1, y + 1, x + bw - 2, y + 14], fill=c + (255,))
+            x += bw
+    # ribbed vault arches
+    for ax in (0, 120, 240, 360):
+        d.polygon([(ax - 10, 0), (ax, 0), (ax + 26, 96), (ax + 12, 96)], fill=(9, 20, 28, 255))
+    for cx in (180,):
+        d.line([cx, 0, cx, 22], fill=(30, 56, 68, 255))
+
+    # three tall lancet windows (dark glass; lantern reveals the pages near them)
+    windows = [(48, 104), (152, 208), (256, 312)]
+    for wi, (x0, x1) in enumerate(windows):
+        cx = (x0 + x1) // 2
+        top = 100
+        bottom = 232
+        d.pieslice([x0, top - 26, x1, top + 34], 180, 360, fill=(6, 14, 22, 255))
+        d.pieslice([x0 + 4, top - 20, x1 - 4, top + 28], 180, 360, fill=(15, 34, 48, 255))
+        d.rectangle([x0, top, x1, bottom], fill=(6, 14, 22, 255))
+        d.rectangle([x0 + 4, top, x1 - 4, bottom], fill=(15, 34, 48, 255))
+        # lead lattice + very dim glass colours
+        glass_cols = [(18, 44, 58), (24, 52, 60), (30, 40, 54), (22, 48, 56)]
+        for gy in range(top + 4, bottom - 8, 12):
+            for gx in range(x0 + 5, x1 - 6, 12):
+                col = glass_cols[rng.randint(0, len(glass_cols) - 1)]
+                d.rectangle([gx, gy, gx + 9, gy + 9], fill=col + (255,))
+                if rng.random() < 0.25:
+                    d.rectangle([gx + 2, gy + 2, gx + 6, gy + 6], fill=(36, 70, 82, 255))
+        # lead lines
+        for gx in range(x0 + 4, x1 - 3, 12):
+            d.line([gx, top, gx, bottom], fill=(6, 14, 22, 255))
+        for gy in range(top + 4, bottom, 12):
+            d.line([x0 + 4, gy, x1 - 4, gy], fill=(6, 14, 22, 255))
+        d.line([cx, top - 18, cx, bottom], fill=(6, 14, 22, 255))
+        d.line([x0 + 4, 166, x1 - 4, 166], fill=(6, 14, 22, 255))
+        # stone sill
+        d.rectangle([x0 - 4, bottom, x1 + 4, bottom + 7], fill=(40, 68, 80, 255))
+        d.line([x0 - 4, bottom, x1 + 4, bottom], fill=(58, 92, 106, 255))
+
+    # altar beneath the centre window
+    d.rectangle([124, 224, 236, 252], fill=(30, 54, 66, 255))
+    d.rectangle([120, 220, 240, 228], fill=(46, 78, 92, 255))
+    d.line([120, 220, 240, 220], fill=(72, 108, 122, 255))
+    d.rectangle([148, 230, 212, 248], fill=(18, 50, 58, 255))
+    d.line([148, 230, 212, 230], fill=(58, 120, 126, 255))
+    d.rectangle([132, 210, 138, 226], fill=(12, 26, 34, 255))
+    d.rectangle([226, 210, 232, 226], fill=(12, 26, 34, 255))
+    d.line([135, 206, 135, 212], fill=(90, 70, 48, 255))
+    d.line([229, 206, 229, 212], fill=(90, 70, 48, 255))
+    img = add_glow(img, 135, 198, 26, P["amber"], 0.18)
+    img = add_glow(img, 229, 198, 26, P["amber"], 0.18)
+    d = ImageDraw.Draw(img)
+
+    # ---------- flooded stone floor (y 252..640) ----------
+    d.rectangle([0, 252, W, H], fill=(10, 24, 32, 255))
+    y = 252
+    row = 0
+    while y < H:
+        bh = 14 if row % 2 == 0 else 16
+        x = -rng.randint(0, 16)
+        while x < W:
+            bw = rng.randint(24, 34)
+            shade = rng.choice([(13, 32, 42), (16, 38, 48), (20, 44, 54), (24, 52, 62)])
+            d.rectangle([x + 1, y + 1, x + bw - 2, y + bh - 2], fill=shade + (255,))
+            x += bw
+        y += bh
+        row += 1
+    # central aisle runner
+    d.rectangle([150, 252, 210, 640], fill=(14, 44, 54, 210))
+    d.line([150, 252, 150, 640], fill=(52, 104, 110, 255))
+    d.line([210, 252, 210, 640], fill=(52, 104, 110, 255))
+    for ry in range(268, 640, 42):
+        d.polygon([(180, ry), (190, ry + 9), (180, ry + 18), (170, ry + 9)], outline=(86, 142, 142, 255))
+    # shallow flood water on both sides: small dark pools with pale glints
+    for (px, py, pw, ph) in [(26, 340, 92, 46), (240, 340, 92, 44), (24, 546, 88, 36), (252, 566, 34, 18)]:
+        d.ellipse([px, py, px + pw, py + ph], fill=(8, 30, 42, 255))
+        d.ellipse([px + 4, py + 3, px + pw - 4, py + ph - 3], fill=(11, 38, 50, 255))
+        for i in range(4):
+            sy = py + 9 + i * 9
+            if sy < py + ph - 4:
+                sx = px + 10 + rng.randint(0, 14)
+                d.line([sx, sy, sx + rng.randint(14, 30), sy], fill=(36, 96, 110, 255))
+        d.arc([px, py, px + pw, py + ph], 200, 340, fill=(42, 92, 106, 255))
+    d.line([0, 252, W, 252], fill=(46, 78, 92, 255))
+
+    # ---------- dark side pews (obstacles: left x24..96 y430..486, right x264..336 y430..486) ----------
+    for (px0, px1) in [(24, 96), (264, 336)]:
+        d.rectangle([px0 + 2, 430, px1 - 2, 486], fill=(6, 14, 20, 160))
+        d.rectangle([px0, 438, px1, 444], fill=(52, 38, 30, 255))
+        d.line([px0, 438, px1, 438], fill=(92, 66, 46, 255))
+        d.rectangle([px0, 456, px1, 468], fill=(64, 46, 34, 255))
+        d.line([px0, 456, px1, 456], fill=(108, 80, 56, 255))
+        d.rectangle([px0 + 4, 468, px1 - 4, 486], fill=(34, 26, 22, 255))
+        for lx in (px0 + 4, px1 - 10):
+            d.rectangle([lx, 444, lx + 5, 486], fill=(44, 34, 26, 255))
+            d.line([lx, 444, lx + 5, 444], fill=(92, 70, 48, 255))
+
+    # ---------- side stairs back up to School Hill (bottom-right x292..336 y500..562) ----------
+    d.rectangle([292, 500, 336, 562], fill=(8, 20, 28, 255))
+    d.rectangle([298, 500, 302, 562], fill=(46, 78, 90, 255))
+    d.rectangle([326, 500, 330, 562], fill=(46, 78, 90, 255))
+    d.pieslice([296, 480, 332, 520], 180, 360, fill=(24, 46, 58, 255))
+    for i, sy in enumerate(range(506, 560, 8)):
+        d.rectangle([300, sy, 328, sy + 4], fill=(30, 60, 72, 255))
+        d.line([300, sy, 328, sy], fill=(58, 100, 112, 255))
+    img = add_glow(img, 314, 508, 26, P["amber"], 0.28)
+    d = ImageDraw.Draw(img)
+
+    # ---------- Memory bench (bottom-centre x144..222 y518..570) ----------
+    d.ellipse([146, 552, 222, 570], fill=(3, 8, 12, 200))
+    d.rectangle([154, 540, 160, 562], fill=(50, 36, 28, 255))
+    d.rectangle([208, 540, 214, 562], fill=(50, 36, 28, 255))
+    d.rectangle([150, 520, 218, 527], fill=P["wood1"] + (255,))
+    d.line([150, 520, 218, 520], fill=(104, 76, 52, 255))
+    d.rectangle([150, 530, 218, 537], fill=P["wood1"] + (255,))
+    d.line([150, 530, 218, 530], fill=(104, 76, 52, 255))
+    d.rectangle([146, 540, 222, 549], fill=P["wood1"] + (255,))
+    d.line([146, 540, 222, 540], fill=(104, 76, 52, 255))
+    d.line([150, 548, 218, 548], fill=(36, 26, 20, 255))
+    d.rectangle([144, 526, 150, 534], fill=P["ink"] + (255,))
+    d.rectangle([145, 524, 149, 532], fill=P["amber"] + (255,))
+    d.line([147, 518, 147, 524], fill=(90, 76, 56, 255))
+    d.rectangle([176, 536, 190, 544], fill=P["paper"] + (255,))
+    d.line([179, 539, 187, 539], fill=P["paper2"] + (255,))
+    img = add_glow(img, 147, 526, 30, P["amber"], 0.5)
+    d = ImageDraw.Draw(img)
+
+    # vignette + noise (darker than School Hill: it is an undercroft)
+    arr = np.array(img).astype(np.float32)
+    yy, xx = np.mgrid[0:H, 0:W]
+    cx, cy = W / 2, H / 2
+    d2 = ((xx - cx) / (W * 0.66)) ** 2 + ((yy - cy) / (H * 0.68)) ** 2
+    vig = np.clip(1.0 - 0.50 * np.clip(d2 - 0.28, 0, 4), 0.42, 1.0)
+    arr[:, :, :3] *= vig[:, :, None]
+    rng2 = np.random.default_rng(2033)
+    noise = rng2.normal(0, 2.6, size=(H, W, 1))
+    arr[:, :, :3] = np.clip(arr[:, :, :3] + noise, 0, 255)
+    img = Image.fromarray(arr.astype(np.uint8), "RGBA")
+    img.save(os.path.join(ASSETS, "background_chapel_vault.png"))
+
+
 def make_player():
     sheet = Image.new("RGBA", (40, 28), (0, 0, 0, 0))
     for frame in range(2):
@@ -668,6 +821,7 @@ def make_audio():
 if __name__ == "__main__":
     make_background()
     make_school_hill_background()
+    make_chapel_vault_background()
     make_player()
     make_fragment()
     make_icon()

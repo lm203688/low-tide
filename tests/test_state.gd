@@ -41,6 +41,7 @@ func _initialize() -> void:
 	_test_progression()
 	_test_save_load()
 	_test_district_gate_and_hill()
+	_test_chapel_vault()
 	_test_v1_save_migration()
 	_test_forged_and_corrupt_saves()
 	_test_reset()
@@ -112,14 +113,24 @@ func _test_adaptive_layout() -> void:
 
 
 func _test_data_integrity() -> void:
-	check(Layout.DISTRICTS.size() == 2, "two districts defined")
-	check(Layout.DISTRICT_ORDER == ["waterfront", "school_hill"], "district order is waterfront -> school_hill")
-	check(Layout.FRAGMENTS.size() == 18, "there are eighteen memory pages in chapter 1")
-	check(Layout.MEMORIES.size() == 6, "there are six memories in chapter 1")
+	check(Layout.DISTRICTS.size() == 3, "three districts defined")
+	check(Layout.DISTRICT_ORDER == ["waterfront", "school_hill", "chapel_vault"], "district order is waterfront -> school_hill -> chapel_vault")
+	check(Layout.FRAGMENTS.size() == 27, "there are twenty-seven memory pages in chapter 1")
+	check(Layout.MEMORIES.size() == 9, "there are nine memories in chapter 1")
 	check(Layout.fragments_for("waterfront").size() == 9, "waterfront has nine pages")
 	check(Layout.fragments_for("school_hill").size() == 9, "school hill has nine pages")
+	check(Layout.fragments_for("chapel_vault").size() == 9, "chapel vault has nine pages")
 	check(Layout.memories_for("waterfront").size() == 3, "waterfront has three memories")
 	check(Layout.memories_for("school_hill").size() == 3, "school hill has three memories")
+	check(Layout.memories_for("chapel_vault").size() == 3, "chapel vault has three memories")
+	var hidden_count := 0
+	for fh in Layout.fragments_for("chapel_vault"):
+		if bool(fh.get("hidden", false)):
+			hidden_count += 1
+	check(hidden_count == 3, "chapel vault has three lantern-hidden pages")
+	check(Layout.lantern_radius("chapel_vault") > 14.0, "lantern radius wider than pickup distance")
+	check(Layout.lantern_radius("waterfront") == 0.0, "waterfront has no lantern gating")
+	check(Layout.lantern_radius("school_hill") == 0.0, "school hill has no lantern gating")
 	var seen := {}
 	var seen_by_district := {}
 	for f in Layout.FRAGMENTS:
@@ -140,6 +151,7 @@ func _test_data_integrity() -> void:
 		check(not bench.has_point(pos), "fragment not inside bench hit area: " + id)
 	check(seen_by_district.get("waterfront", 0) == 9, "nine waterfront fragments")
 	check(seen_by_district.get("school_hill", 0) == 9, "nine school hill fragments")
+	check(seen_by_district.get("chapel_vault", 0) == 9, "nine chapel vault fragments")
 	var used := {}
 	for m in Layout.MEMORIES:
 		var mid: String = m["id"]
@@ -169,21 +181,32 @@ func _test_data_integrity() -> void:
 		check(not _feet_blocked(Vector2(180, wr2.end.y - 40), did), "bench front not blocked: " + did)
 		var b: Rect2 = d["bench_rect"]
 		check(Rect2(0, 0, 360, 640).encloses(b), "bench rect inside scene: " + did)
-		var gate: Dictionary = Layout.gate_for(did)
-		check(not gate.is_empty(), "district has a gate: " + did)
-		var gr: Rect2 = gate["rect"]
-		check(Rect2(0, 0, 360, 640).intersects(gr), "gate rect inside scene: " + did)
-		check(Layout.DISTRICTS.has(str(gate["target"])), "gate target exists: " + did)
-		check(str(gate["target"]) != did, "gate does not self-loop: " + did)
-		check(str(gate.get("label", "")) != "", "gate has a world label: " + did)
+		var gates: Array = Layout.gates_for(did)
+		check(not gates.is_empty(), "district has at least one gate: " + did)
+		for gate in gates:
+			var gr: Rect2 = gate["rect"]
+			check(Rect2(0, 0, 360, 640).intersects(gr), "gate rect inside scene: " + did)
+			check(Layout.DISTRICTS.has(str(gate["target"])), "gate target exists: " + did)
+			check(str(gate["target"]) != did, "gate does not self-loop: " + did)
+			check(str(gate.get("label", "")) != "", "gate has a world label: " + did)
+		for fh in Layout.fragments_for(did):
+			if bool(fh.get("hidden", false)):
+				check(Layout.lantern_radius(did) > 0.0, "hidden fragment only in lantern district: " + str(fh["id"]))
 		var truth: Dictionary = Layout.truth_for(did)
 		check(str(truth["title"]) != "", "truth has title: " + did)
 		check(str(truth["body"]).length() > 250, "truth body substantial: " + did)
 	check(not Layout.truth_for("waterfront")["title"] == Layout.truth_for("school_hill")["title"], "each district has its own truth")
+	check(not Layout.truth_for("school_hill")["title"] == Layout.truth_for("chapel_vault")["title"], "vault truth differs from hill truth")
+	check(not Layout.truth_for("waterfront")["title"] == Layout.truth_for("chapel_vault")["title"], "vault truth differs from waterfront truth")
 	check(str(Layout.gate_for("waterfront")["requires"]) == "school_bell", "school hill opens after assembling the school bell")
 	check(str(Layout.gate_for("waterfront")["target"]) == "school_hill", "waterfront gate leads to school hill")
 	check(str(Layout.gate_for("school_hill")["target"]) == "waterfront", "hill steps return to waterfront")
 	check(str(Layout.gate_for("school_hill")["requires"]) == "", "return gate is always open")
+	var hill_gates: Array = Layout.gates_for("school_hill")
+	check(hill_gates.size() == 2, "school hill has two gates")
+	check(str(hill_gates[1]["target"]) == "chapel_vault", "schoolhouse door leads to chapel vault")
+	check(str(hill_gates[1].get("requires_district", "")) == "school_hill", "vault gate requires the whole hill")
+	check(str(Layout.gate_for("chapel_vault")["target"]) == "school_hill", "vault stairs return to school hill")
 
 
 func _test_progression() -> void:
@@ -216,8 +239,8 @@ func _test_progression() -> void:
 	check(s.assemble("chapel_lamp") == true, "assemble chapel_lamp")
 	check(s.assembled_count() == 3, "three memories assembled")
 	check(s.all_memories_assembled() == true, "all waterfront memories assembled")
-	check(s.total_fragments() == 18, "chapter total is eighteen pages")
-	check(s.total_memories() == 6, "chapter total is six memories")
+	check(s.total_fragments() == 27, "chapter total is twenty-seven pages")
+	check(s.total_memories() == 9, "chapter total is nine memories")
 	check(s.district_collect_count("waterfront") == 9, "waterfront pages 9")
 	check(s.district_assembled_count("waterfront") == 3, "waterfront memories 3")
 	check(s.district_collect_count("school_hill") == 0, "hill pages untouched")
@@ -260,6 +283,56 @@ func _test_district_gate_and_hill() -> void:
 	check(s.district == "waterfront", "back on waterfront")
 	check(s.is_truth_seen() == false, "waterfront truth separate from hill truth")
 	check(s.enter_district("school_hill") == true, "re-enter hill")
+	_cleanup()
+
+
+func _test_chapel_vault() -> void:
+	_cleanup()
+	var s = StateScript.new()
+	s.save_path = TEST_SAVE
+	for id in ["bell_rope", "chalk_hand", "bell_note"]:
+		s.collect(id)
+	s.assemble("school_bell")
+	check(s.enter_district("school_hill") == true, "chapel test enters school hill")
+	for f in Layout.fragments_for("school_hill"):
+		s.collect(f["id"])
+	check(s.assemble("the_roll_call") == true, "assemble roll call")
+	check(s.assemble("the_evacuation") == true, "assemble evacuation")
+	check(s.gate_unlocked("chapel_vault") == false, "vault locked until all hill memories are assembled")
+	var vault_gate: Dictionary = Layout.gates_for("school_hill")[1]
+	check(s.gate_allows(vault_gate) == false, "vault gate not allowed yet")
+	check(s.enter_district("chapel_vault") == false, "cannot enter vault early")
+	check(s.assemble("bell_ringers_name") == true, "assemble bell ringer's name")
+	check(s.gate_unlocked("chapel_vault") == true, "vault unlocks after hill completion")
+	check(s.gate_allows(vault_gate) == true, "vault gate allowed")
+	check(s.enter_district("chapel_vault") == true, "enter chapel vault")
+	check(s.district == "chapel_vault", "district is chapel_vault")
+	check(s.district_total_fragments("chapel_vault") == 9, "vault has nine pages")
+	check(s.district_total_memories("chapel_vault") == 3, "vault has three memories")
+	for f in Layout.fragments_for("chapel_vault"):
+		check(s.collect(f["id"]) == true, "collect vault page " + str(f["id"]))
+	check(s.district_collect_count("chapel_vault") == 9, "all nine vault pages collected")
+	check(s.collect_count() == 21, "collected span hill and vault")
+	for m in Layout.memories_for("chapel_vault"):
+		check(s.assemble(m["id"]) == true, "assemble vault memory " + str(m["id"]))
+	check(s.all_memories_assembled() == true, "all vault memories assembled")
+	check(s.is_truth_seen("chapel_vault") == false, "vault truth not seen yet")
+	s.mark_truth_seen()
+	check(s.is_truth_seen("chapel_vault") == true, "vault truth marked")
+	check(s.is_truth_seen("school_hill") == false, "hill truth untouched by vault truth")
+	check(s.is_truth_seen("waterfront") == false, "waterfront truth untouched by vault truth")
+	check(s.save() == true, "save v3 with vault state")
+	var s2 = StateScript.new()
+	s2.save_path = TEST_SAVE
+	check(s2.load_save() == true, "load v3 vault save")
+	check(s2.district == "chapel_vault", "loaded district is chapel_vault")
+	check(s2.chapel_truth_seen == true, "loaded vault truth flag")
+	check(s2.hill_truth_seen == false, "loaded hill truth stays false")
+	check(s2.collect_count() == 21, "loaded full page set")
+	check(s2.assembled_count() == 7, "loaded seven assembled memories")
+	check(s2.enter_district("school_hill") == true, "return from vault to school hill")
+	check(s2.enter_district("waterfront") == true, "return from hill to waterfront")
+	check(s2.district == "waterfront", "full loop back to waterfront")
 	_cleanup()
 
 
@@ -316,14 +389,17 @@ func _test_v1_save_migration() -> void:
 	check(s.assembled_count() == 2, "v1 save keeps memories")
 	check(s.is_assembled("school_bell") == true, "v1 save school_bell kept")
 	check(s.hill_truth_seen == false, "v1 save defaults hill truth unseen")
+	check(s.chapel_truth_seen == false, "v1 save defaults vault truth unseen")
 	check(s.gate_unlocked("school_hill") == true, "v1 save with school bell can enter hill")
+	check(s.gate_unlocked("chapel_vault") == false, "v1 save cannot enter vault without hill")
 	check(s.settings["reduce_motion"] == true, "v1 save settings kept")
 	var reparse: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(TEST_SAVE))
 	check(int(reparse.get("version", 0)) == 1, "fixture is still v1 on disk")
 	s.save()
 	reparse = JSON.parse_string(FileAccess.get_file_as_string(TEST_SAVE))
-	check(int(reparse.get("version", 0)) == 2, "re-saved as v2")
-	check(str(reparse.get("district", "")) == "waterfront", "v2 stores district")
+	check(int(reparse.get("version", 0)) == 3, "re-saved as v3")
+	check(str(reparse.get("district", "")) == "waterfront", "v3 stores district")
+	check(reparse.has("chapel_truth_seen"), "v3 stores vault truth flag")
 
 	# A hand-edited save cannot start in school hill without the school bell memory.
 	var f2 := FileAccess.open(TEST_SAVE, FileAccess.WRITE)
@@ -383,11 +459,13 @@ func _test_reset() -> void:
 	s.assemble("school_bell")
 	s.enter_district("school_hill")
 	s.hill_truth_seen = true
+	s.chapel_truth_seen = true
 	s.reset()
 	check(s.collect_count() == 0, "reset clears collected")
 	check(s.assembled_count() == 0, "reset clears assembled")
 	check(s.truth_seen == false, "reset clears truth flag")
 	check(s.hill_truth_seen == false, "reset clears hill truth flag")
+	check(s.chapel_truth_seen == false, "reset clears vault truth flag")
 	check(s.district == "waterfront", "reset returns to waterfront")
 	check(s.settings["sound"] == true, "reset restores sound")
 	check(s.settings["reduce_motion"] == false, "reset restores motion")
